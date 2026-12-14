@@ -141,7 +141,7 @@
     let st = baseState(), viewId = "", views = [], editing = null, undo = [], redo = [], chg = { ...(cfg.changes || {}) }, rowSel = new Set(), lastTick = null;
     let sel = null;            // { a:{r,c}, f:{r,c} } indexes into vis / vc
     let selKeys = null;        // the same by keys, kept across re-sorts
-    let fill = null, drag = null, found = null, busy = 0, statusMsg = "", statusErr = false, raf = 0, board = null;
+    let fill = null, drag = null, found = null, busy = 0, statusMsg = "", statusErr = false, raf = 0, board = null, $rem = null, remF = null;
     const rk = r => cfg.rowKey ? cfg.rowKey(r) : (r.id ?? data.indexOf(r));
     const srvOn = !!cfg.server, PAGE = cfg.server?.size || 100;
     let srv = { sig: null, total: null, loading: false, done: false, seq: 0, t: 0, allSig: null, measured: false, first: true };
@@ -435,9 +435,9 @@
         ...list.map(v => `<button class="sh-vt" role="tab" data-vt="${esc(v.id)}" aria-selected="${v.id === viewId}" title="${esc(v.name)}${v.shared ? (v.seed_key ? " (team view)" : " (shared" + (v.mine ? "" : " by " + esc(v.ownerName || "a teammate")) + ")") : " (only you)"}">${esc(v.name)}</button>`),
         `<button class="sh-vt add" data-vadd title="Save the current filters and columns as a new view">+ view</button>`].join("");
       $vt.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => useView(b.dataset.vt));
-      $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to vet"><label class="chk"><input type="checkbox" data-sh checked> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
+      $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to vet"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
         const go = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
-          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: snap() }); closePop(); if (!viewId) defSt = snap(); viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view.`); } catch (err) { say("Couldn't save the view: " + err.message); } };
+          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: snap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view.`); } catch (err) { say("Couldn't save the view: " + err.message); } };
         p.querySelector('[data-a="new"]').onclick = go; p.querySelector("[data-n]").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } }; setTimeout(() => p.querySelector("[data-n]").focus(), 0); });
       $vt.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
@@ -447,7 +447,8 @@
       if (id === viewId) return;
       if (!viewId) defSt = snap();
       viewId = id; const v = views.find(x => x.id === id);
-      if (v) apply(v.state); else { apply(defSt || {}); defSt = null; }
+      // v8.04 (Opus test B13): the first tab ("All contacts") is the person's own layout, never a view's filters
+      if (v) apply(v.state); else { apply({ ...(defSt || {}), filters: [], conj: "and" }); defSt = null; }
       rowSel.clear(); save(); paint();
     }
     const ACT = { filter: filterPop, sort: sortPop, group: groupPop, fields: fieldsPop, colors: colorsPop, height: heightPop, views: viewsPop,
@@ -468,6 +469,8 @@
     const bulkList = () => (typeof cfg.bulk === "function" ? cfg.bulk(views.find(v => v.id === viewId) || null) : cfg.bulk) || [];
     function bulkBar(){
       const n = [...rowSel].filter(k => data.some(r => rk(r) === k)).length;
+      // v8.04 (Opus test P1): over the toolbar, not above the rows, so ticking a box never pushes the rows down
+      if (n) { $bulk.style.top = $bar.offsetTop + "px"; $bulk.style.minHeight = $bar.offsetHeight + "px"; }
       // cfg.bulkAlways (v6.97, Kyle Tue 24 Nov 2026: "a qualify button that would be grayed out unless a checkbox was clicked"):
       // the action buttons always show; each button's off(rows) returns why it can't run now (hover shows it, a click says it).
       if (cfg.bulkAlways) {
@@ -726,12 +729,14 @@
       const el = document.createElement("div"); el.className = "sh-pick";
       el.innerHTML = `<input placeholder="Type to find a choice" value="${esc(seed || "")}"><ul role="listbox"></ul>`;
       editing = { r, c, el }; $sc.appendChild(el); placeEditor();
+      // v8.04 (Opus test P4): in a sheet of one or two rows the choices were cut off; the sheet grows while the list is open
+      const grow = () => { const need = el.offsetTop + el.offsetHeight + 8 - $sc.scrollTop; if (need > $sc.clientHeight) $sc.style.minHeight = need + "px"; };
       const inp = el.querySelector("input"), ul = el.querySelector("ul"); let hi = 0, list = [];
       const drawL = () => { const t = inp.value.trim().toLowerCase(); list = [{ v:null, l:"(empty)" }, ...o].filter(x => !t || x.l.toLowerCase().includes(t));
         hi = Math.min(hi, Math.max(0, list.length-1));
         ul.innerHTML = list.map((x, i) => `<li data-i="${i}" class="${i===hi?"on":""} ${same(x.v, cur)?"cur":""}">${esc(x.l)}</li>`).join("") || `<li class="muted">No match</li>`;
         ul.children[hi]?.scrollIntoView({ block:"nearest" }); };
-      const done = (pick, move) => { if (!editing || editing.el !== el) return; editing = null; el.remove(); $sc.focus({ preventScroll:true });
+      const done = (pick, move) => { if (!editing || editing.el !== el) return; editing = null; el.remove(); $sc.style.minHeight = ""; $sc.focus({ preventScroll:true });
         if (pick) commit([{ row, key: col.key, value: pick.v }], { raw:true }); if (move) moveBy(move, 0, false); else paint(); };
       inp.oninput = () => { hi = 0; drawL(); if (inp.value.trim() && list.length > 1 && list[0].v === null) { hi = 1; drawL(); } };
       inp.onkeydown = e => { e.stopPropagation();
@@ -742,7 +747,7 @@
         else if (e.key === "Escape") { e.preventDefault(); done(null); } };
       ul.onmousedown = e => { const li = e.target.closest("li[data-i]"); if (!li) return; e.preventDefault(); done(list[+li.dataset.i]); };
       inp.onblur = () => setTimeout(() => done(null), 0);
-      drawL(); if (seed) inp.oninput(); else { hi = Math.max(0, list.findIndex(x => same(x.v, cur))); drawL(); } inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
+      drawL(); if (seed) inp.oninput(); else { hi = Math.max(0, list.findIndex(x => same(x.v, cur))); drawL(); } grow(); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length);
     }
 
     // v7.65: tags as chips with type-ahead. Enter adds the highlighted (or typed) tag; Enter on an empty box saves; Tab saves and
@@ -1215,7 +1220,7 @@
     // ---------- Saved views ----------
     const LS = "bpf-sheet:" + (cfg.id || "x");
     const snap = () => { const { q, ...s } = st; return clone(s); };
-    function save(){ if (!cfg.remember) return; try { localStorage.setItem(LS, JSON.stringify({ viewId, st: snap(), def: viewId ? (defSt || null) : null })); } catch {} }
+    function save(){ if ($rem) remNote(); if (!cfg.remember) return; try { localStorage.setItem(LS, JSON.stringify({ viewId, st: snap(), def: viewId ? (defSt || null) : null })); } catch {} }
     // A view's state may name its columns with show: [keys] (v6.21, the team's stage views): those show, in that order, and the
     // rest are hidden, so a view doesn't have to list every column the sheet has.
     // v7.19: a saved layout or view hides only the columns it hid itself; a column added since it was saved follows the sheet's
@@ -1325,7 +1330,14 @@
     addEventListener("hashchange", () => setTimeout(() => { if (!root.isConnected) destroy(); }, 0), sig);
     setColumns(cfg.columns);
     if (cfg.remember) { try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s) { viewId = s.viewId || ""; st = { ...baseState(), ...s.st, q:"" }; if (cfg.freshFilters) { const b = baseState(); if (s.viewId && s.def) st = { ...baseState(), ...s.def, q:"" }; viewId = ""; st.filters = b.filters; st.conj = b.conj; st.group = b.group; st.collapsed = []; } newCols({ order: st.order }); setColumns(cfg.columns); } } catch {} }
-    data = cfg.rows || []; measureAuto(); full(); loadViews();
+    // v8.04 (Opus test C9): filters remembered from the last visit are said above the rows, with Clear
+    $rem = document.createElement("div"); $rem.className = "sh-rem"; $rem.hidden = true; $bar.after($rem);
+    remF = st.filters.length && JSON.stringify(st.filters) !== JSON.stringify(baseState().filters) ? JSON.stringify(st.filters) : null;
+    function remNote(){ if (remF && JSON.stringify(st.filters) !== remF) remF = null;
+      $rem.hidden = !remF; if (!remF) return;
+      $rem.innerHTML = `Filters kept from your last visit: <b>${esc(st.filters.map(f => byKey[f.key]?.label || f.key).join(", "))}</b> <button class="btn sm" type="button" data-remclear>Clear filters</button>`;
+      $rem.querySelector("[data-remclear]").onclick = () => { st.filters = clone(baseState().filters); remF = null; full(); save(); remNote(); }; }
+    data = cfg.rows || []; measureAuto(); full(); loadViews(); remNote();
     return {
       el: root, setRows, selectedRows, destroy,
       setColumns(list){ cfg.columns = list; setColumns(list); full(); },

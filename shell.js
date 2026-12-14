@@ -266,6 +266,8 @@
           const scr = H.screens().filter(([, l]) => l.toLowerCase().includes(ql)).slice(0, 5);
           let found = "";
           if (q.length >= 2) {
+            // v8.04 (Opus test, Slow: Cmd+K 3-5 s): actions and screens show at once; the records follow when the search answers
+            box.innerHTML = part("Actions", actRows) + part("Go to", scr.map(([k, l]) => link(`#${k}`, "go", esc(l)))) + `<div class="none">Searching…</div>`; box.hidden = false; inp.setAttribute("aria-expanded", "true");
             const [{ data, error }] = await Promise.all([H.sb.rpc("hub_search", { p_q: q }), H.loadStatuses()]);
             if (my !== seq) return;
             const d = data || {};
@@ -290,7 +292,7 @@
       if (!e) location.hash = a.getAttribute("href");
       inp.value = ""; close(); inp.blur();
     }
-    inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, inp.value.trim().length >= 2 ? 180 : 0); });
+    inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, inp.value.trim().length >= 2 ? 120 : 0); });
     inp.addEventListener("focus", () => run());
     inp.addEventListener("blur", () => setTimeout(() => { close(); if (pick && document.activeElement !== inp) endPick(null); }, 150));
     inp.addEventListener("keydown", e => {

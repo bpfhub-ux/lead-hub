@@ -61,3 +61,6 @@
 .rnd-who-body{min-width:0;flex:1}.rnd-who-body select{padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
 .rnd-sorted{margin:0;padding-left:18px;font-size:13.5px;display:flex;flex-direction:column;gap:4px}.rnd-file{overflow-wrap:anywhere}
 @media (max-width:900px){.rnd2{grid-template-columns:minmax(0,1fr)}.rnd-left{position:static;max-height:none}}
+/* v8.04 (Opus test P2): nothing on Qualify is wider than a phone screen */
+@media (max-width:600px){.wpm{padding:10px}.wpfacts td:first-child{white-space:normal;width:30%}.wpfacts form{flex-wrap:wrap}.wpfacts form input{min-width:0 !important}.wpm .wpdecide .btn{flex:1 1 auto}}
+.wp3,.wpm,.wpr,.wpl{max-width:100%}

@@ -100,12 +100,13 @@
     const left = (L ? `${CP ? `<div class="rech rsec">Author</div>` : ""}${leadFacts}` : "") + (CP ? `${L ? `<div class="rech rsec" style="margin-top:14px">Customer</div>` : ""}${CP.left(L ? ["Lead status", "Owner"] : [])}` : "");
 
     // Right: linked things
-    const lists = L ? [...new Set((d.links || []).map(x => x.lists?.name).filter(Boolean))] : [];
+    // v8.04 (Opus test B9): each list with Remove (a person's action, kept in lead_list_removals, migration 0397)
+    const lists = L ? [...new Map((d.links || []).filter(x => x.lists?.name).map(x => [x.list || x.lists.name, { id: x.list, name: x.lists.name }])).values()] : [];
     const right = [
       L ? B.assocCard("Opportunity", null, deal ? `<div><b>${esc(B.shortStage(deal.stage, L))}</b> <span class="muted">· ${esc(deal.status)}</span></div>
           <div class="muted">${[deal.program ? "Program: " + esc(deal.program) : "", deal.next_follow_up ? "Follow up " + esc(dateOnly(deal.next_follow_up)) : "", deal.owner ? "Owner: " + esc(S.team[deal.owner] || "") : ""].filter(Boolean).join(" · ")}</div>`
           : `<span class="muted">None yet.</span>`, `<a href="#" data-go="deal" class="muted" style="font-size:13px">Open</a>`) : "",
-      L ? B.assocCard("Lists", lists.length, lists.map(n => `<div>${esc(n)}</div>`).join("")) : "",
+      L ? B.assocCard("Lists", lists.length, lists.map(x => `<div class="inline" style="gap:6px;justify-content:space-between"><span>${esc(x.name)}</span>${E && x.id ? `<button type="button" class="btn sm" data-listrm="${esc(x.id)}" title="Take ${esc(L.name)} off ${esc(x.name)}">Remove</button>` : ""}</div>`).join("")) : "",
       L && !CP ? B.assocCard("Contact", null, `<span class="muted">Not linked to a contact yet. The contacts sync links a lead to its contact by email.</span>`) : "",
       CP ? CP.right : ""].join("");
 
@@ -122,6 +123,13 @@
     main.innerHTML = B.recLayout(head, left, center, right);
     if (L) B.tierSwitch(document.getElementById("leadTier"), () => { if (!S.editing) refresh(); else B.toast("Save or undo your changes first; the view switches on the next load."); });
     CP?.bind(main);
+    main.querySelectorAll("[data-listrm]").forEach(b => b.onclick = async () => { const x = lists.find(y => y.id === b.dataset.listrm); if (!x) return;
+      const v = await B.askForm(`Take ${L.name} off ${x.name}?`, `<p class="muted" style="margin:0;font-size:14px">The lead stays in the Hub; only its place on this list goes. The Hub keeps a record of who removed it and when.</p>
+        <div class="field"><label>Why (optional)</label><input name="why" maxlength="200"></div>`, "Remove from list");
+      if (!v) return;
+      const { data: r, error } = await B.sb.rpc("lead_list_remove", { p_lead: L.id, p_list: x.id, p_why: v.why || null });
+      if (error) return B.toast("Couldn't remove it: " + error.message);
+      B.toast(r?.removed ? `Taken off ${x.name}.` : "It wasn't on that list any more."); B.recDrop?.(L.id); refresh(); });
     wireStageBar(main, L, d, deal, E);
     wireNextStep(main, L, deal);
     const rc = main.querySelector("[data-rc]");

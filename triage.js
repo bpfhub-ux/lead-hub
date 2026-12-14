@@ -52,11 +52,11 @@
         B.fetchAllIn(ids, p => sb.from("qualify_status").select("*").in("research_row", p)),
         B.aiOn("qualify_clear") ? B.fetchAllIn(ids, p => sb.from("qualify_clear").select("research_row,clear_status,flags,deciding_rank,deciding_title,rank_confidence,near_cut,margin,gate_why,screenshot_path").in("research_row", p)) : [],
         B.fetchAllIn(ids, p => sb.from("newsletter_signups").select("research_row,status,signup_url,note").in("research_row", p)),
-        B.fetchAllIn(ids, p => sb.from("books").select("id,research_row,title,kindle_price").in("research_row", p)),
+        // v8.04 (Opus test, Slow): each book's ranks come with it (one round trip fewer)
+        B.fetchAllIn(ids, p => sb.from("books").select("id,research_row,title,kindle_price,book_ranks(book,kindle_rank,top_category,top_category_rank,seen_on,seen_by,source,source_url)").in("research_row", p)),
         ls.length ? B.fetchAllIn(ls, p => sb.from("calls").select("lead,starts_at,status").in("lead", p).gte("starts_at", new Date().toISOString())) : []]);
       ns.forEach(x => NS[x.research_row] = x); cl.forEach(x => CL[x.research_row] = x); nl.forEach(x => NL[x.research_row] = x);
-      const rks = bks.length ? (await B.fetchAllIn(bks.map(x => x.id), p => sb.from("book_ranks").select("book,kindle_rank,top_category,top_category_rank,seen_on,seen_by,source,source_url").in("book", p).order("seen_on", { ascending: false })))
-        .sort((a, b) => String(b.seen_on || "").localeCompare(String(a.seen_on || ""))) : [];
+      const rks = bks.flatMap(b => b.book_ranks || []).sort((a, b) => String(b.seen_on || "").localeCompare(String(a.seen_on || "")));
       const bk = Object.fromEntries(bks.map(x => [x.id, x])), seen = new Set();
       rks.forEach(k => { if (seen.has(k.book)) return; seen.add(k.book); const b = bk[k.book]; if (!b) return;
         (RK[b.research_row] = RK[b.research_row] || []).push({ title: b.title, rank: k.kindle_rank, on: k.seen_on, by: k.seen_by, cat: k.top_category, catRank: k.top_category_rank, url: k.source_url,
@@ -70,8 +70,7 @@
 
   async function view(listId){
     const sb = B.sb, S = B.S, main = document.getElementById("main"), at = location.hash;
-    await Promise.all([B.teamNames(), B.loadBadMail()]);
-    const Q = await loadQueue(listId);
+    const [, Q] = await Promise.all([Promise.all([B.teamNames(), B.loadBadMail()]), loadQueue(listId)]);   // v8.04: side by side
     if (location.hash !== at) return;
     const { bn, NS, CL, RK, NL, QC } = Q, E = B.canEdit();
     const ns = r => (NS[r.id] || {}).next_step || "";
@@ -109,19 +108,31 @@
     }
 
     // ---------- drawing ----------
+    // v8.04 (Opus test B7): a row a person took on by hand wasn't researched; say so
+    const resWord = r => r.by_hand_by && r.research_status === "Researched" ? "Filled in by hand (not researched)" : r.research_status;
     function item(r){
       const b = bestRank(r), c = consult(r), cl = clOf(r), p = programOf(r), st = ns(r);
       return `<button type="button" class="wpi${working(r) ? " dim" : ""}" data-tq="${esc(r.id)}" ${r.id === curId ? 'aria-current="true"' : ""}>
         <div class="t1"><b>${esc(r.name)}</b><span class="muted">${b ? "#" + n0(b.rank) : "no rank"}</span></div>
-        <div class="t2" title="${esc(NS_TIP[st] || "")}">${esc(st || r.research_status)}${skipped.has(r.id) ? " · skipped" : ""}</div>
+        <div class="t2" title="${esc(NS_TIP[st] || "")}">${esc(st || resWord(r))}${skipped.has(r.id) ? " · skipped" : ""}</div>
         <div class="t3">${p ? HubPill.html(p, "program", p) : ""}${cl ? `<span class="pill ${cl.clear_status === "Clear" ? "t-good" : "t-warn"}">${esc(cl.clear_status)}</span>` : ""}${c ? `<span class="pill t-info" title="Consult ${esc(B.fmtTime(c))}">Consult ${esc(B.fmtDate(B.etDate(c)).replace(/ \d{4}$/, ""))}</span>` : ""}</div></button>`;
     }
+    // v8.04 (Opus test B7): what the imported file (or the lead record) already says, for a fact research hasn't filled
+    const RAW_KEYS = { email: [/^e-?mail$/i, /e-?mail/i], website: [/^web ?site$|^site$/i, /web/i], best_series: [/^best series$/i, /series/i], pen_names: [/pen ?name|pseudonym/i],
+      amazon_author_page: [/amazon/i], facebook: [/facebook|^fb$/i], instagram: [/insta/i], website_contact_page: [/contact/i], book_count: [/^books?$|book ?count|number of books/i] };
+    function fileFact(r, k){
+      const res = RAW_KEYS[k], raw = r.raw || {}; if (!res) return null;
+      for (const re of res) { const h = Object.keys(raw).find(x => re.test(x) && !(k !== "website_contact_page" && /contact/i.test(x)) && !(k === "email" && /other|alt|second/i.test(x)));
+        const v = h != null ? String(raw[h] ?? "").trim() : ""; if (v && !/^(n\/?a|none|not found|-+)$/i.test(v)) return { v, col: h }; }
+      return null;
+    }
     function factRow(r, def){
-      const [k, label, type] = def, m = (r.ai || {})[k], v = m && B.aiView("lead_research").hide ? null : (r.f || {})[k];
+      const [k, label, type] = def, m = (r.ai || {})[k], v0 = m && B.aiView("lead_research").hide ? null : (r.f || {})[k];
+      const ff = v0 == null || v0 === "" ? fileFact(r, k) : null, v = ff ? ff.v : v0;
       const shown = v == null || v === "" ? `<span class="muted">—</span>` : (type === "url" || /^https?:\/\//.test(String(v))) ? `<a href="${B.escU(v)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">${esc(String(v).replace(/^https?:\/\/(www\.)?/, "").slice(0, 80))}</a>` : esc(Array.isArray(v) ? v.join(", ") : v);
       const bad = k === "email" ? B.badMailTip(v) : k === "amazon_author_page" && B.isAmazonSearch(v) ? "Only an Amazon search, not their author page." : "";
       const ai = m && B.aiView("lead_research").cls;
-      return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
+      return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${ff ? `<br><small class="muted">From the imported file ("${esc(ff.col)}"), not checked yet</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
         <td style="width:1%">${E && type !== "check" ? `<button type="button" class="btn sm" data-tqedit="${esc(k)}">Edit</button>` : ""}</td></tr>`;
     }
     function middle(r){
@@ -137,7 +148,7 @@
         consult(r) ? [`Consult coming up: ${B.fmtTime(consult(r))}.`, ""] : null].filter(Boolean);
       const canApprove = approveBlock(r) === "";
       return `<div class="inline" style="gap:8px;flex-wrap:wrap;align-items:baseline"><h3>${esc(r.name)}</h3><span class="muted" style="font-size:13px">${i + 1} of ${q.length}</span></div>
-        <div class="muted" style="font-size:13.5px">${esc(bn[r.batch]?.name || "")} · row ${esc(r.row_number)}${r.genre ? " · " + esc(r.genre) : ""} · ${esc(r.research_status)}${st ? ` · <b title="${esc(NS_TIP[st] || "")}">${esc(st)}</b>` : ""}</div>
+        <div class="muted" style="font-size:13.5px">${esc(bn[r.batch]?.name || "")} · row ${esc(r.row_number)}${r.genre ? " · " + esc(r.genre) : ""} · ${esc(resWord(r))}${st ? ` · <b title="${esc(NS_TIP[st] || "")}">${esc(st)}</b>` : ""}</div>
         ${flags.map(([t, c]) => `<div class="wpflag ${c}">${esc(t)}</div>`).join("")}
         ${cl ? `<div class="wpflag ${cl.clear_status === "Clear" ? "" : ""} ${clView().cls ? "ai" : ""}" style="${cl.clear_status === "Clear" ? "background:var(--ok-soft);border-left-color:var(--ok)" : ""}"><b>Claude: ${esc(cl.clear_status)}</b>${(cl.flags || []).length ? " · " + cl.flags.map(esc).join(" · ") : ""}${cl.deciding_rank ? `<br><span class="muted">Deciding rank #${n0(cl.deciding_rank)}${cl.deciding_title ? " · " + esc(cl.deciding_title) : ""} · read ${esc(cl.rank_confidence || "")}${cl.near_cut ? ` · within ${esc(cl.margin)}% of the #${n0(cl.near_cut)} cut-off` : ""}</span>` : ""}</div>` : ""}
         ${(det?.sbs || []).length ? `<div class="muted" style="font-size:13px">${det.sbs.map(x => `Sent back ${esc(B.fmtTime(x.sent_at))}${x.sent_by ? " by " + esc(S.team[x.sent_by] || "") : ""}: ${esc(x.what_to_fix)}${x.resolved_at ? ` (Claude re-checked ${esc(B.fmtTime(x.resolved_at))})` : ""}`).join("<br>")}</div>` : ""}
@@ -230,6 +241,8 @@
     // A decided author leaves the queue; the next one shows (the one after it, or before it at the end).
     const leave = ids => { const q = queue(), i = q.findIndex(x => x.id === curId);
       for (let k = rows.length - 1; k >= 0; k--) if (ids.includes(rows[k].id)) rows.splice(k, 1);
+      ids.forEach(id => skipped.delete(id));   // v8.04 (Opus test P3): a decided author no longer counts as skipped
+      B.navBadges?.();
       const left = queue(); if (!left.length) return view(listId);
       const nx = left[Math.min(Math.max(i, 0), left.length - 1)]; go(nx.id); };
     // Approve / Disqualify through vet_research_rows (as the Table does): the database logs each decision; a changed program
@@ -268,7 +281,8 @@
       leave(ids);
       return "";
     }
-    const refreshRow = async r => { const { data: fr } = await sb.from("research_rows").select("*").eq("id", r.id).maybeSingle(); if (fr) Object.assign(r, fr);
+    // v8.04 (Opus test B10): a slower, older read never overwrites a newer save (it showed "Saved", then went back to "—")
+    const refreshRow = async r => { const { data: fr } = await sb.from("research_rows").select("*").eq("id", r.id).maybeSingle(); if (fr && (fr.version ?? 0) >= (r.version ?? 0)) Object.assign(r, fr);
       if (B.aiOn("qualify_clear")) { const { data: c } = await sb.from("qualify_clear").select("research_row,clear_status,flags,deciding_rank,deciding_title,rank_confidence,near_cut,margin,gate_why,screenshot_path").eq("research_row", r.id).maybeSingle(); if (c) CL[r.id] = c; else delete CL[r.id]; }
       const { data: n } = await sb.from("qualify_status").select("*").eq("research_row", r.id).maybeSingle(); if (n) NS[r.id] = n; };
     const reloadRanks = async r => { const q2 = await loadQueue(listId).catch(() => null); if (q2) { Object.assign(RK, q2.RK); Object.assign(NS, q2.NS); Object.assign(CL, q2.CL); } await refreshRow(r); go(r.id); };
@@ -279,7 +293,10 @@
       if (error) return B.toast("Couldn't save: " + error.message);
       await refreshRow(r); B.toast("Program: " + P); draw();
     }
-    const save = async (r, up) => {
+    // v8.04 (Opus test B10): saves go one after another, so two quick edits can't trip over each other's version
+    let saveChain = Promise.resolve();
+    const save = (r, up) => (saveChain = saveChain.then(() => saveNow(r, typeof up === "function" ? up() : up), () => saveNow(r, typeof up === "function" ? up() : up)));
+    const saveNow = async (r, up) => {
       const { data, error } = await sb.from("research_rows").update(up).eq("id", r.id).eq("version", r.version).select("*");
       if (error) { B.toast("Couldn't save: " + error.message); return false; }
       if (!data?.length) { await refreshRow(r); B.toast("This author changed just now (Claude may still be working on it). Showing the new version; make your change again."); draw(); return false; }
@@ -306,17 +323,22 @@
         B.toast(`Sent ${r.name} back to Claude. They come back here once re-checked.`); leave([r.id]); });
       document.getElementById("tqEmail")?.addEventListener("change", async e => { if (await save(r, { email_checked: e.target.checked })) B.toast(e.target.checked ? "Email marked checked" : "Email unmarked"); });
       main.querySelectorAll("[data-tqedit]").forEach(b => b.onclick = () => {
-        const k = b.dataset.tqedit, td = main.querySelector(`[data-tqf="${k}"]`), cur = (r.f || {})[k];
+        const k = b.dataset.tqedit, td = main.querySelector(`[data-tqf="${k}"]`), cur = (r.f || {})[k] ?? fileFact(r, k)?.v;
         const def = B.R_FIELDS.find(x => x[0] === k), o = def?.[3]?.options;
-        td.innerHTML = `<form class="inline" style="gap:6px">${o ? `<select name="v">${B.opts(o, cur ?? "", "—")}</select>` : `<input name="v" value="${esc(Array.isArray(cur) ? cur.join(", ") : cur ?? "")}" style="min-width:200px;flex:1">`}<button class="btn sm primary">Save</button><button type="button" class="btn sm" data-x>Cancel</button></form>`;
+        td.innerHTML = `<form class="inline" style="gap:6px">${o ? `<select name="v">${B.opts(o, cur ?? "", "—")}</select>` : `<input name="v" value="${esc(Array.isArray(cur) ? cur.join(", ") : cur ?? "")}" style="min-width:0;flex:1 1 160px">`}<button class="btn sm primary">Save</button><button type="button" class="btn sm" data-x>Cancel</button></form>`;
         const fm = td.querySelector("form"); fm.v.focus(); fm.querySelector("[data-x]").onclick = () => draw();
-        fm.onsubmit = async e => { e.preventDefault(); const v = fm.v.value.trim(), nf = { ...(r.f || {}) }, nai = { ...(r.ai || {}) };
-          if (v === "") delete nf[k]; else nf[k] = def?.[2] === "number" ? Number(v) : v;
-          delete nai[k];   // typed by a person: no longer Claude's
-          const up = { f: nf, ai: nai };
-          // a person changing Trad or indie to Indie or Hybrid on a "Maybe trad" row moves it on to ranks (as the Table does)
-          if (k === "publishing_type" && r.research_status === "Not a fit (trad)" && ["Indie", "Hybrid", "Small press"].includes(v)) up.research_status = "Researched";
-          if (await save(r, up)) { await refreshRow(r); B.toast("Saved"); draw(); } };
+        fm.onsubmit = async e => { e.preventDefault(); const v = fm.v.value.trim(), btn = fm.querySelector("button.primary");
+          if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }   // v8.04: the click shows at once
+          // built when its turn comes (after any save still going), from the row as it is then
+          const up = () => { const nf = { ...(r.f || {}) }, nai = { ...(r.ai || {}) };
+            if (v === "") delete nf[k]; else nf[k] = def?.[2] === "number" ? Number(v) : v;
+            delete nai[k];   // typed by a person: no longer Claude's
+            const u = { f: nf, ai: nai };
+            // a person changing Trad or indie to Indie or Hybrid on a "Maybe trad" row moves it on to ranks (as the Table does)
+            if (k === "publishing_type" && r.research_status === "Not a fit (trad)" && ["Indie", "Hybrid", "Small press"].includes(v)) u.research_status = "Researched";
+            return u; };
+          if (await save(r, up)) { await refreshRow(r); B.toast("Saved"); if (!main.querySelector("[data-tqf] form") || td.querySelector("form") === fm) draw(); else td.innerHTML = factRow(r, def).match(/<td data-tqf[^>]*>([\s\S]*?)<\/td>/)?.[1] || ""; }
+          else if (btn) { btn.disabled = false; btn.textContent = "Save"; } };
       });
       main.querySelector("[data-tqshot]")?.addEventListener("click", async e => { const w = window.open("", "_blank");
         const { data, error } = await sb.storage.from("rank-screenshots").createSignedUrl(e.currentTarget.dataset.tqshot, 300);
@@ -343,8 +365,9 @@
       if (!main.isConnected || !main.querySelector(".tq3")) return S.tqChan?.unsubscribe();
       const row = p.new || {}, i = rows.findIndex(x => x.id === row.id); if (i < 0) return;
       const r = rows[i]; if ((row.version ?? 0) >= (r.version ?? 0)) Object.assign(r, row);
-      if (r.lead || r.decision !== "Waiting") { rows.splice(i, 1); if (r.id === curId) { const nx = queue()[Math.min(i, queue().length - 1)]; return nx ? go(nx.id) : view(listId); } }
-      if (HubKeys.typing(document.activeElement) || document.getElementById("dlg")) return;   // never redraw under someone typing
+      if (r.lead || r.decision !== "Waiting") { rows.splice(i, 1); skipped.delete(r.id); if (r.id === curId) { const nx = queue()[Math.min(i, queue().length - 1)]; return nx ? go(nx.id) : view(listId); } }
+      // never redraw under someone typing, or while a fact's editor is open (v8.04, Opus test B10: it closed a Trad-or-indie picker)
+      if (HubKeys.typing(document.activeElement) || document.getElementById("dlg") || main.querySelector("[data-tqf] form")) return;
       if (r.id === curId) refreshRow(r).then(() => go(r.id)); else draw();
     }).subscribe();
     await go(curId);
