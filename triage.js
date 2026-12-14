@@ -133,7 +133,7 @@
       const bad = k === "email" ? B.badMailTip(v) : k === "amazon_author_page" && B.isAmazonSearch(v) ? "Only an Amazon search, not their author page." : "";
       const ai = m && B.aiView("lead_research").cls;
       return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${ff ? `<br><small class="muted">From the imported file ("${esc(ff.col)}"), not checked yet</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
-        <td style="width:1%">${E && type !== "check" ? `<button type="button" class="btn sm" data-tqedit="${esc(k)}">Edit</button>` : ""}</td></tr>`;
+        <td style="width:64px">${E && type !== "check" ? `<button type="button" class="btn sm" data-tqedit="${esc(k)}">Edit</button>` : ""}</td></tr>`;
     }
     function middle(r){
       const f = r.f || {}, st = ns(r), cl = clOf(r), g = gate[r.id], p = programOf(r), q = queue(), i = q.findIndex(x => x.id === r.id);

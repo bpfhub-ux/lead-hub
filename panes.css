@@ -64,3 +64,6 @@
 /* v8.04 (Opus test P2): nothing on Qualify is wider than a phone screen */
 @media (max-width:600px){.wpm{padding:10px}.wpfacts td:first-child{white-space:normal;width:30%}.wpfacts form{flex-wrap:wrap}.wpfacts form input{min-width:0 !important}.wpm .wpdecide .btn{flex:1 1 auto}}
 .wp3,.wpm,.wpr,.wpl{max-width:100%}
+/* v8.04 (Opus test P2): a long source note or link wraps inside its cell instead of widening the facts table past the screen */
+.wpfacts{table-layout:fixed}.wpfacts td{overflow-wrap:anywhere}.wpfacts td:first-child{width:130px}.wpfacts td:last-child{width:64px}
+#main select{max-width:100%}
