@@ -92,3 +92,6 @@
 .npanel .nfoot button{border:0;background:none;color:var(--accent);font-weight:600;cursor:pointer;padding:0;font-size:13px}
 .hsearch .mag{display:grid;place-items:center}.hsearch .mag .hi{width:16px;height:16px}
 #navPins .pinv a{padding-left:10px}#navPins .pinv .ic .hi{width:15px;height:15px;color:var(--warn)}
+/* v8.09 (Fable test P13): a skip link, seen only when it has keyboard focus */
+.skiplink{position:absolute;left:8px;top:-60px;z-index:200;padding:8px 12px;border-radius:8px;background:var(--ink);color:var(--bg);border:0;font:600 14px/1 inherit}
+.skiplink:focus{top:8px}

@@ -110,6 +110,7 @@
     const v = await H.askForm("Add a lead", `<div class="field"><label>Name</label><input name="name" required autocomplete="off" placeholder="The author's name"></div>
       <p class="muted" style="margin:0;font-size:13.5px">It's added as yours, with the source Quick add. The Gatekeeper checks it straight away.</p>`, "Add the lead");
     const name = String(v?.name || "").trim(); if (!name) return;
+    if (!(await H.quickAddOk(name))) return;   // v8.09 (Fable test C21): a lead with this name already? Open it, or add anyway
     const { data, error } = await H.sb.from("leads").insert({ name, source: "Quick add", stage: "New", owner: H.S.me.id }).select("id,gate").single();
     if (error) return H.toast("Couldn't add it: " + error.message);
     H.toast(`Added ${name}. The Gatekeeper says ${data.gate}.`);
@@ -260,7 +261,7 @@
         if (!q) {
           const rec = await recentLoad().catch(() => []); if (my !== seq) return;
           html = part("Quick actions", actRows)
-            + part("Recently opened", rec.map(r => link(`#${r.kind.toLowerCase()}/${r.record}`, REC_ICON[r.kind] || "dot", `<b>${esc(r.label || "(no name)")}</b>`, esc([r.kind, r.sub].filter(Boolean).join(" · ")))))
+            + part("Recently opened", rec.map(r => link(`#${r.kind.toLowerCase()}/${r.record}`, REC_ICON[r.kind] || "dot", `<b>${esc(r.label || "(no name)")}</b>`, esc([r.kind, r.kind === "Lead" && r.sub && H.statusLabel ? H.statusLabel(r.sub) : r.sub].filter(Boolean).join(" · ")))))   // v8.09 (Fable P9): names, not codes
             + `<div class="hfoot"><span>↑ ↓ move</span><span>Enter opens</span><span>Type to search contacts, leads, products, orders and screens</span></div>`;
         } else {
           const scr = H.screens().filter(([, l]) => l.toLowerCase().includes(ql)).slice(0, 5);

@@ -128,8 +128,11 @@
     }
     function factRow(r, def){
       const [k, label, type] = def, m = (r.ai || {})[k], v0 = m && B.aiView("lead_research").hide ? null : (r.f || {})[k];
-      const ff = v0 == null || v0 === "" ? fileFact(r, k) : null, v = ff ? ff.v : v0;
-      const shown = v == null || v === "" ? `<span class="muted">—</span>` : (type === "url" || /^https?:\/\//.test(String(v))) ? `<a href="${B.escU(v)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">${esc(String(v).replace(/^https?:\/\/(www\.)?/, "").slice(0, 80))}</a>` : esc(Array.isArray(v) ? v.join(", ") : v);
+      let ff = v0 == null || v0 === "" ? fileFact(r, k) : null;
+      if (ff && type === "email" && B.fieldCheck("email", ff.v).err) ff = null;   // v8.09 (F10): the import left a bad email off; so does Qualify
+      const v = ff ? ff.v : v0;
+      // v8.09 (F10): only a real web link is shown as a link ("htp:/broken url" and javascript: links are plain text)
+      const shown = v == null || v === "" ? `<span class="muted">—</span>` : ((type === "url" || /^https?:\/\//.test(String(v))) && !B.fieldCheck("url", v).err) ? `<a href="${B.escU(v)}" target="_blank" rel="noopener noreferrer" style="word-break:break-all">${esc(String(v).replace(/^https?:\/\/(www\.)?/, "").slice(0, 80))}</a>` : esc(Array.isArray(v) ? v.join(", ") : v);
       const bad = k === "email" ? B.badMailTip(v) : k === "amazon_author_page" && B.isAmazonSearch(v) ? "Only an Amazon search, not their author page." : "";
       const ai = m && B.aiView("lead_research").cls;
       return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${ff ? `<br><small class="muted">From the imported file ("${esc(ff.col)}"), not checked yet</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
@@ -307,9 +310,13 @@
       A("prev")?.addEventListener("click", () => step(-1)); A("next")?.addEventListener("click", () => step(1));
       A("skip")?.addEventListener("click", () => { const q = queue(), i = q.findIndex(x => x.id === r.id); skipped.add(r.id);
         const nx = queue().find((x, k) => k >= i && x.id !== r.id && !skipped.has(x.id)) || queue().find(x => x.id !== r.id) || r; B.toast(`Skipped ${r.name}: still waiting, at the end of the queue.`); go(nx.id); });
-      A("approve")?.addEventListener("click", async e => { if (approveBlock(r)) return B.toast(approveBlock(r));
-        const g = gate[r.id]; if (g?.gate === "Blocked" && !confirm(`The Gatekeeper has ${r.name} as Blocked${g.why ? " (" + g.why + ")" : ""}. Approve anyway? They go into the CRM as Qualified but are never emailed or put in a sequence.`)) return;
-        if (S.tqBusy) return; S.tqBusy = true; e.currentTarget.disabled = true;
+      A("approve")?.addEventListener("click", async e => { const ab = e.currentTarget; if (approveBlock(r)) return B.toast(approveBlock(r));
+        // v8.09 (Fable test C23, C8): the Hub's own box, not the browser's; a Check from Do not contact asks too
+        const g = gate[r.id];
+        if (g?.gate === "Blocked" && !(await B.hubConfirm(`The Gatekeeper has ${r.name} as Blocked`, "Approve anyway", "Cancel", `${g.why ? esc(g.why) + ". " : ""}They go into the CRM as Qualified but are never emailed or put in a sequence.`))) return;
+        if (g?.gate === "Check" && /do not contact/i.test(g.why || "") && !(await B.hubConfirm(`${r.name} matches the Do not contact list`, "Approve anyway", "Cancel", `${esc(g.why)}. The Gatekeeper says Check, so a person decides. No email goes out until the match is cleared on the lead.`))) return;
+        if (S.tqBusy) return; S.tqBusy = true; ab.disabled = true; ab.textContent = "Approving…";   // v8.09 (Slow): the click shows at once
+        if (seqOn()) B.toast("Approving, then starting the sequence…");
         try { const err = await decide([r], "Approved", null, "Triage Approve"); if (err) { B.toast(err); draw(); } } finally { S.tqBusy = false; } });
       A("out")?.addEventListener("click", async () => { const why = await B.pickNotFit(r.name); if (!why || S.tqBusy) return; S.tqBusy = true;
         try { const err = await decide([r], "Not a fit", why, "Triage Disqualify"); if (err) B.toast(err); } finally { S.tqBusy = false; } });
@@ -327,7 +334,11 @@
         const def = B.R_FIELDS.find(x => x[0] === k), o = def?.[3]?.options;
         td.innerHTML = `<form class="inline" style="gap:6px">${o ? `<select name="v">${B.opts(o, cur ?? "", "—")}</select>` : `<input name="v" value="${esc(Array.isArray(cur) ? cur.join(", ") : cur ?? "")}" style="min-width:0;flex:1 1 160px">`}<button class="btn sm primary">Save</button><button type="button" class="btn sm" data-x>Cancel</button></form>`;
         const fm = td.querySelector("form"); fm.v.focus(); fm.querySelector("[data-x]").onclick = () => draw();
-        fm.onsubmit = async e => { e.preventDefault(); const v = fm.v.value.trim(), btn = fm.querySelector("button.primary");
+        fm.onsubmit = async e => { e.preventDefault(); const btn = fm.querySelector("button.primary");
+          // v8.09 (Fable test F10): the same check as the lead page (email, web link, whole number 0 or more)
+          const kind = { email: "email", url: "url", number: "int" }[def?.[2]], chk = kind ? B.fieldCheck(kind, fm.v.value, def?.[1]) : { v: fm.v.value.trim() };
+          if (chk.err) { B.toast(chk.err + ". Not changed."); fm.v.focus(); return; }
+          const v = chk.v == null ? "" : String(chk.v);
           if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }   // v8.04: the click shows at once
           // built when its turn comes (after any save still going), from the row as it is then
           const up = () => { const nf = { ...(r.f || {}) }, nai = { ...(r.ai || {}) };

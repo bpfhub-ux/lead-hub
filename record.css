@@ -50,3 +50,5 @@
 
 /* the tab row's counts */
 .rtabs2 small{font:500 12px/1 var(--mono);color:var(--muted);margin-left:3px}
+/* v8.09 (Fable test P2): a long unbroken word or link in a note or email wraps inside its card instead of widening the page */
+ul.tl li, .rec .panel, .bub, .hist, .tp-desc, .tp-out { overflow-wrap: anywhere; min-width: 0; }

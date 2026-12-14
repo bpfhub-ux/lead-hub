@@ -103,7 +103,7 @@
     // v8.04 (Opus test B9): each list with Remove (a person's action, kept in lead_list_removals, migration 0397)
     const lists = L ? [...new Map((d.links || []).filter(x => x.lists?.name).map(x => [x.list || x.lists.name, { id: x.list, name: x.lists.name }])).values()] : [];
     const right = [
-      L ? B.assocCard("Opportunity", null, deal ? `<div><b>${esc(B.shortStage(deal.stage, L))}</b> <span class="muted">· ${esc(deal.status)}</span></div>
+      L ? B.assocCard("Opportunity", null, deal ? `<div><b>${esc(B.shortStage(deal.stage, L))}</b>${B.shortStage(deal.stage, L) === deal.status ? "" : ` <span class="muted">· ${esc(deal.status)}</span>`}</div>
           <div class="muted">${[deal.program ? "Program: " + esc(deal.program) : "", deal.next_follow_up ? "Follow up " + esc(dateOnly(deal.next_follow_up)) : "", deal.owner ? "Owner: " + esc(S.team[deal.owner] || "") : ""].filter(Boolean).join(" · ")}</div>`
           : `<span class="muted">None yet.</span>`, `<a href="#" data-go="deal" class="muted" style="font-size:13px">Open</a>`) : "",
       L ? B.assocCard("Lists", lists.length, lists.map(x => `<div class="inline" style="gap:6px;justify-content:space-between"><span>${esc(x.name)}</span>${E && x.id ? `<button type="button" class="btn sm" data-listrm="${esc(x.id)}" title="Take ${esc(L.name)} off ${esc(x.name)}">Remove</button>` : ""}</div>`).join("")) : "",
@@ -205,10 +205,10 @@
     if (deal) {
       const days = stageDays(d, deal), open = B.DEAL_OPEN, ci = open.indexOf(deal.stage), closed = ci < 0;
       const seg = (s, i) => { const on = s === deal.stage, done = closed ? s in days : i < ci, n = days[s];
-        const tip = `${B.shortStage(s)}: ${B.STAGE_TEST[s] || ""}${n != null ? `\n${dayWord(n)} in this stage` : ""}${E && !on ? (blocked ? "\nBlocked by the Gatekeeper: can't be moved into outreach." : "\nClick to move the opportunity here.") : ""}`;
+        const tip = `${B.shortStage(s, L)}: ${B.stageTest(s, L)}${n != null ? `\n${dayWord(n)} in this stage` : ""}${E && !on ? (blocked ? "\nBlocked by the Gatekeeper: can't be moved into outreach." : "\nClick to move the opportunity here.") : ""}`;
         return `<li class="${on ? "on" : done ? "done" : ""}${blocked && !on ? " locked" : ""}">${E && !on ? `<button type="button" data-stage="${esc(s)}" title="${esc(tip)}">` : `<span title="${esc(tip)}" ${on ? 'aria-current="step"' : ""}>`}
-          <b>${esc(B.shortStage(s))}</b>${n != null && (on || done) ? `<small>${esc(dayWord(n))}</small>` : ""}${E && !on ? "</button>" : "</span>"}</li>`; };
-      const end = closed ? `<span class="rsend t-${HubPill.tone("stage", deal.stage) || "muted"}" title="${esc(B.STAGE_TEST[deal.stage] || "")}">${esc(B.shortStage(deal.stage, L))}${days[deal.stage] != null ? ` · ${esc(dayWord(days[deal.stage]))}` : ""}</span>`
+          <b>${esc(B.shortStage(s, L))}</b>${n != null && (on || done) ? `<small>${esc(dayWord(n))}</small>` : ""}${E && !on ? "</button>" : "</span>"}</li>`; };
+      const end = closed ? `<span class="rsend t-${HubPill.tone("stage", deal.stage) || "muted"}" title="${esc(B.stageTest(deal.stage, L))}">${esc(B.shortStage(deal.stage, L))}${days[deal.stage] != null ? ` · ${esc(dayWord(days[deal.stage]))}` : ""}</span>`
         : E ? `<button class="btn sm rswon" type="button" data-stage="Offer accepted (won)" title="Record the sale: program and amount">Won</button><button class="btn sm rslost" type="button" data-stage="Offer declined (lost)" title="Asks for the reason">Lost</button>` : "";
       return `<div class="rstage" aria-label="Opportunity stage"><span class="rslab">Opportunity</span><ol>${open.map(seg).join("")}</ol><div class="rsends">${end}</div></div>`;
     }
@@ -231,7 +231,7 @@
       const ok = await B.moveDeal(o, stage);
       main.querySelectorAll(".rstage button").forEach(x => x.disabled = false);
       if (!ok) return;
-      B.recDrop(L.id); B.toast(`Moved to ${B.shortStage(o.stage)}.`); refresh();
+      B.recDrop(L.id); B.toast(`Moved to ${B.shortStage(o.stage)}.${o.stoppedNote || ""}`); refresh();
     });
     main.querySelector(".rstage [data-startdeal]")?.addEventListener("click", async e => {
       if (B.gateBlocksOutreach(L)) return;

@@ -31,7 +31,7 @@
       case "AI suggestion": return { ic: ["ai", icon("spark")], text: `Claude suggests ${AI_KIND[r.ai_kind] || "something"} for ${lead}: it needs your OK`,
         sub: r.ai_kind === "Consult outcome" ? [r.ai_happened, r.ai_result].filter(Boolean).join(" · ") : "", href: r.ai_kind === "Consult outcome" ? "#consults?v=needs&sug=1" : `#lead/${r.lead}` };
       case "List": return { ic: ["", icon("list")], text: `${who || "A background job"} imported the list <b>${esc(r.list_name || "")}</b> for you`, sub: "", href: r.list ? `#crm?list=${r.list}` : "#lists" };
-      case "Research": return { ic: ["", icon("prospect")], text: `Research finished on <b>${esc(r.batch_name || "your list")}</b>`, sub: "The authors you asked for are ready to qualify", href: "#vetting" };
+      case "Research": return { ic: ["", icon("prospect")], text: `Research finished on <b>${esc(r.batch_name || "your list")}</b>`, sub: "The authors you asked for are ready to qualify", href: r.research_batch ? `#vetting/${r.research_batch}` : "#vetting" };   // v8.09 (Fable C19): that list, not All lists
       case "Job": return { ic: ["bad", icon("alert")], text: `<b>${esc(r.job_name || "A background job")}</b> needs a look`, sub: r.job_reason, href: "#macs" };
       default: return { ic: ["", icon("bell")], text: esc(r.kind), sub: "", href: "#today" };
     }

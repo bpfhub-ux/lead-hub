@@ -56,10 +56,17 @@
         <p class="muted ms-p" style="margin-top:8px">Also yours: <a href="#savedreplies">saved replies</a> (yours or shared) · pinned views (pin a view on any sheet; they show under Pinned in the sidebar) · records you opened lately (on <a href="#today">Home</a> and in search).</p></section></div>`;
 
     const save = async (what, p) => { const { error } = await p; if (error) { B.toast("Not saved: " + error.message); view(); return false; } B.toast(what); return true; };
-    main.querySelectorAll('[data-ms^="n:"]').forEach(x => x.onchange = () => { const kind = x.dataset.ms.slice(2);
-      save(`${(KINDS.find(z => z[0] === kind) || [kind, kind])[1]}: ${x.checked ? "on" : "off"}.`, B.sb.from("notification_settings").upsert({ team_member: me.id, kind, enabled: x.checked }, { onConflict: "team_member,kind" })); });
+    // v8.09 (Fable test F13): a double-click sent two saves at once and the slower one won, so the saved value could be the
+    // opposite of the switch. Saves now go one at a time, and the last one always saves what the switch shows.
+    main.querySelectorAll('[data-ms^="n:"]').forEach(x => { let chain = Promise.resolve(), want = 0;
+      x.onchange = () => { const kind = x.dataset.ms.slice(2), mine = ++want;
+        chain = chain.then(async () => { if (mine !== want) return;   // a newer click will save
+          const on = x.checked;
+          await save(`${(KINDS.find(z => z[0] === kind) || [kind, kind])[1]}: ${on ? "on" : "off"}.`, B.sb.from("notification_settings").upsert({ team_member: me.id, kind, enabled: on }, { onConflict: "team_member,kind" })); }); }; });
     const morning = main.querySelector('[data-ms="morning"]'), hour = main.querySelector('[data-ms="hour"]');
-    const saveM = msg => save(msg, B.sb.from("member_settings").upsert({ team_member: me.id, morning_email: morning.checked, morning_email_hour: Number(hour.value) }, { onConflict: "team_member" }));
+    let mChain = Promise.resolve(), mWant = 0;   // v8.09 (F13): one save at a time; the last saves what the form shows
+    const saveM = msg => { const mine = ++mWant; mChain = mChain.then(() => mine !== mWant ? null :
+      save(msg, B.sb.from("member_settings").upsert({ team_member: me.id, morning_email: morning.checked, morning_email_hour: Number(hour.value) }, { onConflict: "team_member" }))); };
     morning.onchange = () => { hour.disabled = !morning.checked; saveM(morning.checked ? "Morning email saved as on (not sent yet: the Hub doesn't send it)." : "Morning email off."); };
     hour.onchange = () => saveM(`Saved: ${hour.value}:00 AM Eastern.`);
     main.querySelectorAll("[data-ms-home]").forEach(a => a.onclick = async e => { e.preventDefault(); const t = a.dataset.msHome; if (t === (S.homeTeam === "Admin" ? "Admin" : "Leads")) return;

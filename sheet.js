@@ -138,7 +138,7 @@
         autoW[c.key] = Math.round(Math.max(52, Math.min(cap, w)));
       }
     }
-    let st = baseState(), viewId = "", views = [], editing = null, undo = [], redo = [], chg = { ...(cfg.changes || {}) }, rowSel = new Set(), lastTick = null;
+    let lastViewQ = null, st = baseState(), viewId = "", views = [], editing = null, undo = [], redo = [], chg = { ...(cfg.changes || {}) }, rowSel = new Set(), lastTick = null;
     let sel = null;            // { a:{r,c}, f:{r,c} } indexes into vis / vc
     let selKeys = null;        // the same by keys, kept across re-sorts
     let fill = null, drag = null, found = null, busy = 0, statusMsg = "", statusErr = false, raf = 0, board = null, $rem = null, remF = null;
@@ -436,8 +436,10 @@
         `<button class="sh-vt add" data-vadd title="Save the current filters and columns as a new view">+ view</button>`].join("");
       $vt.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => useView(b.dataset.vt));
       $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to vet"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
+        let busy = false;   // v8.09 (Fable test F6): a double-click made two views
         const go = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
-          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: snap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view.`); } catch (err) { say("Couldn't save the view: " + err.message); } };
+          if (busy) return; busy = true; const btn = p.querySelector('[data-a="new"]'); btn.disabled = true;
+          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: viewSnap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view.`); } catch (err) { busy = false; btn.disabled = false; say("Couldn't save the view: " + err.message); } };
         p.querySelector('[data-a="new"]').onclick = go; p.querySelector("[data-n]").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } }; setTimeout(() => p.querySelector("[data-n]").focus(), 0); });
       $vt.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
@@ -654,7 +656,12 @@
       if (typeof s !== "string") return { v: s };
       const t = s.trim();
       switch (c.type) {
-        case "number": case "money": { if (!t) return { v:null }; const n = +t.replace(/[$,\s]/g, ""); return isNaN(n) ? { err:`"${t}" isn't a number` } : { v:n }; }
+        case "number": case "money": { if (!t) return { v:null }; const n = +t.replace(/[$,\s]/g, ""); if (isNaN(n)) return { err:`"${t}" isn't a number` };
+          // v8.09 (Fable test F10, P3): counts, ranks and amounts can't be below 0 (a column can allow it with signed: true), and a
+          // number too big for the database is refused here in plain words
+          if (n < 0 && !c.signed) return { err:`${c.label} can't be below 0` };
+          if (Math.abs(n) > (c.type === "money" ? 1e9 : 2147483647)) return { err:`${t} is too big for ${c.label}` };
+          return { v:n }; }
         case "check": return { v: /^(y|yes|true|1|x|✓|✔|on|checked)$/i.test(t) };
         case "select": { if (!t) return { v:null }; const o = opts(c).find(o => String(o.l).toLowerCase() === t.toLowerCase() || String(o.v).toLowerCase() === t.toLowerCase());
           return o ? { v:o.v } : c.allowNew ? { v:t } : { err:`"${t}" isn't one of the choices for ${c.label}` }; }
@@ -662,6 +669,10 @@
         case "date": { if (!t) return { v:null }; let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/); if (m) return { v:`${m[1]}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}` };
           m = t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if (m) { const y = m[3].length === 2 ? "20" + m[3] : m[3]; return { v:`${y}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}` }; }
           const d = new Date(t); return isNaN(d) ? { err:`"${t}" isn't a date` } : { v: isoDay(d) }; }
+        case "url": { if (!t) return { v:null };   // v8.09 (F10): a web link must be one (https:// is added when it's missing)
+          let u = t; if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = "https://" + u.replace(/^\/+/, "");
+          let p = null; try { p = new URL(u); } catch {}
+          return p && /^https?:$/.test(p.protocol) && !/\s/.test(t) && /\.[a-z]{2,}$/i.test(p.hostname) ? { v:u } : { err:`"${t}" isn't a web link` }; }
         case "email": { if (!t) return { v:null }; const e = t.replace(/^mailto:/i, ""); return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) || c.loose ? { v: c.loose ? t : e.toLowerCase() } : { err:`"${t}" isn't an email address` }; }
         default: return { v: t === "" ? (c.blank ?? null) : (c.type === "long" ? s : t) };
       }
@@ -1170,7 +1181,7 @@
           commit([{ row, key: c.key, value: text(c, row).replace(re, g("[data-r]").value) }]).then(() => g("[data-next]").onclick()); };
         g("[data-all]").onclick = async () => { const re = matcher(); if (!re) return msg("Type something to find."); const list = hits().filter(h => canEditCell(vc[h.c], vis[h.r])).map(h => ({ row: vis[h.r], key: vc[h.c].key, value: text(vc[h.c], vis[h.r]).replace(re, g("[data-r]").value) }));
           if (!list.length) return msg("Nothing to replace in cells you can change.");
-          const ok = await commit(list); msg(ok ? `Replaced in ${list.length} cells. ${MOD}+Z undoes it.` : "Nothing was replaced."); };
+          const ok = await commit(list); msg(ok ? `Replaced in ${list.length} cell${list.length === 1 ? "" : "s"}. ${MOD}+Z undoes it.` : "Nothing was replaced."); };
         g("[data-f]").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); g("[data-next]").onclick(); } };
       });
     }
@@ -1220,6 +1231,8 @@
     // ---------- Saved views ----------
     const LS = "bpf-sheet:" + (cfg.id || "x");
     const snap = () => { const { q, ...s } = st; return clone(s); };
+    // v8.09 (Fable test C9): a saved view keeps the search words too (a view saved on "test fable" opened on every row)
+    const viewSnap = () => st.q.trim() ? { ...snap(), q: st.q.trim() } : snap();
     function save(){ if ($rem) remNote(); if (!cfg.remember) return; try { localStorage.setItem(LS, JSON.stringify({ viewId, st: snap(), def: viewId ? (defSt || null) : null })); } catch {} }
     // A view's state may name its columns with show: [keys] (v6.21, the team's stage views): those show, in that order, and the
     // rest are hidden, so a view doesn't have to list every column the sheet has.
@@ -1230,7 +1243,9 @@
       if (fresh.length) st.hidden = [...(st.hidden || []).filter(k => !fresh.includes(k)), ...fresh.filter(k => dh.includes(k))]; }
     function apply(s){ s = clone(s || {}); if (Array.isArray(s.show)) { const keys = cfg.columns.map(c => c.key), sh = s.show.filter(k => keys.includes(k));
         s.order = [...sh, ...keys.filter(k => !sh.includes(k))]; s.hidden = keys.filter(k => !sh.includes(k)); delete s.show; }
-      st = { ...baseState(), ...s, q: st.q }; newCols(s); setColumns(cfg.columns); full(); }
+      // a view with search words opens on them; leaving it for one without clears them (other searches stay as typed)
+      const prevQ = (views.find(x => x.id === lastViewQ) || {}).state?.q || "";
+      st = { ...baseState(), ...s, q: typeof s.q === "string" ? s.q : (prevQ && st.q.trim() === prevQ ? "" : st.q) }; lastViewQ = viewId; newCols(s); setColumns(cfg.columns); full(); }
     // v7.72: a pinned view opens straight in it (cfg.startView, from #screen?view=<id>)
     let startDone = false;
     async function loadViews(){ if (!cfg.views) return; try { views = await cfg.views.list(); } catch { views = []; }
@@ -1247,11 +1262,11 @@
         </div>`, p => {
         p.querySelectorAll("[data-v]").forEach(x => x.onclick = () => { closePop(); useView(x.dataset.v); const v = views.find(v => v.id === viewId); say(v ? `Showing the "${v.name}" view.` : "Showing the default view."); });
         p.querySelector('[data-a="new"]').onclick = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
-          try { const pn = !!p.querySelector("[data-pn]")?.checked; const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: snap() }); closePop(); viewId = v.id; await loadViews(); save();
+          try { const pn = !!p.querySelector("[data-pn]")?.checked; const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: viewSnap() }); closePop(); viewId = v.id; await loadViews(); save();
             if (pn) await cfg.views.pin(v.id, true); say(`Saved the "${name}" view${pn ? " and pinned it" : ""}.`); } catch (e) { say("Couldn't save the view: " + e.message); } };
         p.querySelector('[data-a="pin"]')?.addEventListener("click", async () => { const on = !cfg.views.isPinned(cur.id);
           try { await cfg.views.pin(cur.id, on); closePop(); say(on ? `Pinned "${cur.name}" to the sidebar.` : `Unpinned "${cur.name}".`); } catch (e) { say("Couldn't change the pin: " + e.message); } });
-        p.querySelector('[data-a="update"]')?.addEventListener("click", async () => { try { await cfg.views.save({ ...cur, state: snap() }); closePop(); await loadViews(); say(`Saved "${cur.name}".`); } catch (e) { say("Couldn't save: " + e.message); } });
+        p.querySelector('[data-a="update"]')?.addEventListener("click", async () => { try { await cfg.views.save({ ...cur, state: viewSnap() }); closePop(); await loadViews(); say(`Saved "${cur.name}".`); } catch (e) { say("Couldn't save: " + e.message); } });
         p.querySelector('[data-a="share"]')?.addEventListener("click", async () => { try { await cfg.views.save({ ...cur, shared: !cur.shared }); closePop(); await loadViews(); say(cur.shared ? "Only you can see it now." : "The team can see it now."); } catch (e) { say("Couldn't change it: " + e.message); } });
         p.querySelector('[data-a="del"]')?.addEventListener("click", e => { const box = e.target; box.outerHTML = `<div class="pane"><p>Delete the "${esc(cur.name)}" view? This can't be undone. No data is touched.</p><div class="row"><button class="btn sm" data-yes style="color:var(--bad)">Delete the view</button><button class="btn sm" data-no>Keep it</button></div></div>`;
           p.querySelector("[data-no]").onclick = closePop;
