@@ -102,7 +102,7 @@
     // Right: linked things
     const lists = L ? [...new Set((d.links || []).map(x => x.lists?.name).filter(Boolean))] : [];
     const right = [
-      L ? B.assocCard("Opportunity", null, deal ? `<div><b>${esc(B.shortStage(deal.stage))}</b> <span class="muted">· ${esc(deal.status)}</span></div>
+      L ? B.assocCard("Opportunity", null, deal ? `<div><b>${esc(B.shortStage(deal.stage, L))}</b> <span class="muted">· ${esc(deal.status)}</span></div>
           <div class="muted">${[deal.program ? "Program: " + esc(deal.program) : "", deal.next_follow_up ? "Follow up " + esc(dateOnly(deal.next_follow_up)) : "", deal.owner ? "Owner: " + esc(S.team[deal.owner] || "") : ""].filter(Boolean).join(" · ")}</div>`
           : `<span class="muted">None yet.</span>`, `<a href="#" data-go="deal" class="muted" style="font-size:13px">Open</a>`) : "",
       L ? B.assocCard("Lists", lists.length, lists.map(n => `<div>${esc(n)}</div>`).join("")) : "",
@@ -200,7 +200,7 @@
         const tip = `${B.shortStage(s)}: ${B.STAGE_TEST[s] || ""}${n != null ? `\n${dayWord(n)} in this stage` : ""}${E && !on ? (blocked ? "\nBlocked by the Gatekeeper: can't be moved into outreach." : "\nClick to move the opportunity here.") : ""}`;
         return `<li class="${on ? "on" : done ? "done" : ""}${blocked && !on ? " locked" : ""}">${E && !on ? `<button type="button" data-stage="${esc(s)}" title="${esc(tip)}">` : `<span title="${esc(tip)}" ${on ? 'aria-current="step"' : ""}>`}
           <b>${esc(B.shortStage(s))}</b>${n != null && (on || done) ? `<small>${esc(dayWord(n))}</small>` : ""}${E && !on ? "</button>" : "</span>"}</li>`; };
-      const end = closed ? `<span class="rsend t-${HubPill.tone("stage", deal.stage) || "muted"}" title="${esc(B.STAGE_TEST[deal.stage] || "")}">${esc(B.shortStage(deal.stage))}${days[deal.stage] != null ? ` · ${esc(dayWord(days[deal.stage]))}` : ""}</span>`
+      const end = closed ? `<span class="rsend t-${HubPill.tone("stage", deal.stage) || "muted"}" title="${esc(B.STAGE_TEST[deal.stage] || "")}">${esc(B.shortStage(deal.stage, L))}${days[deal.stage] != null ? ` · ${esc(dayWord(days[deal.stage]))}` : ""}</span>`
         : E ? `<button class="btn sm rswon" type="button" data-stage="Offer accepted (won)" title="Record the sale: program and amount">Won</button><button class="btn sm rslost" type="button" data-stage="Offer declined (lost)" title="Asks for the reason">Lost</button>` : "";
       return `<div class="rstage" aria-label="Opportunity stage"><span class="rslab">Opportunity</span><ol>${open.map(seg).join("")}</ol><div class="rsends">${end}</div></div>`;
     }

@@ -254,15 +254,13 @@
       let seq = null;
       if (d === "Approved" && seqOn() && B.canEdit()) {
         const leadIds = [...new Set((fresh || []).map(f => f.lead).filter(Boolean))];
-        if (leadIds.length) { const { data: g, error: ge } = await sb.rpc("generate_outreach_drafts", { p_leads: leadIds.slice(0, 25), p_campaign: null });
-          if (ge) msg += ` Couldn't start their sequence: ${ge.message}`;
-          else { seq = g; msg += g.ready ? ` Sequence started: email 1 is waiting in Emails › To review.` : "";
-            if (g.problems) msg += ` ${g.problems} couldn't start (see Emails › Held back).`;
-            if (leadIds.length > 25) msg += ` Start the other ${leadIds.length - 25} from Emails.`; } }
+        if (leadIds.length) { const g = await B.startSequences(leadIds.slice(0, 25), null);   // v8.04: asks who sends when nobody does
+          msg += " " + g.msg;
+          if (!g.error) { seq = g; if (leadIds.length > 25) msg += ` Start the other ${leadIds.length - 25} from Emails.`; } }
       }
       const logged = data?.logged || [];
       if (logged.length) B.toastUndo(msg, async () => {
-        if (seq?.batch) { const { data: ts } = await sb.from("touches").select("id").eq("batch", seq.batch).in("status", ["Draft requested", "Drafted", "Draft failed"]);
+        if (seq?.batches?.length) { const { data: ts } = await sb.from("touches").select("id").in("batch", seq.batches).in("status", ["Draft requested", "Drafted", "Draft failed"]);
           if (ts?.length) await sb.rpc("email_skip", { p_touches: ts.map(t => t.id), p_why: "Approval undone" }); }
         const { error: ue } = await sb.rpc("qualify_decision_undo", { p_ids: logged });
         if (ue) return B.toast("Couldn't undo: " + ue.message); B.toast("Undone: back in Qualify."); view(listId); }, 12000);

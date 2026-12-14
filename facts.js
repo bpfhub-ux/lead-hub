@@ -62,7 +62,7 @@
       ${L.merged_into ? `<div class="wpgate g-Blocked">Merged into <a href="#lead/${esc(L.merged_into)}">another lead</a>.</div>` : ""}
       ${next}
       <div class="orkv wpkv">
-        ${row("Stage", deal ? `${esc(B.shortStage(deal.stage))} <span class="muted">· ${esc(deal.status)}</span>` : `<span class="muted">No opportunity</span>`)}
+        ${row("Stage", deal ? `${esc(B.shortStage(deal.stage, L))} <span class="muted">· ${esc(deal.status)}</span>` : `<span class="muted">No opportunity</span>`)}
         ${row("Owner", esc(S.team[L.owner] || "nobody"))}
         ${row("Email", V.email ? esc(V.email) + (V.email_status ? ` <span class="muted">(${esc(B.esLabel(V.email_status))})</span>` : "") : "—")}
         ${row("Last consult", held ? `${esc(B.fmtDate(held.starts_at))} <span class="muted">· ${esc(held.call_type || "Consult")}${held.result ? " · " + esc(held.result) : ""}</span>` : "—")}
