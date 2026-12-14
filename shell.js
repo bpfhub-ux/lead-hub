@@ -91,7 +91,7 @@
     if (!L) { L = await pickLead("New note: which lead?"); if (!L) return; }
     const v = await H.askForm(`Note on ${L.name}`, `
       <div class="field"><label>Note</label><textarea name="text" rows="5" required placeholder="What happened, what they said. Type @ and a name to mention a teammate."></textarea></div>
-      <div class="inline" style="gap:8px"><div class="field" style="flex:1"><label>Type</label><select name="kind">${H.NOTE_KINDS.map(k => `<option>${esc(k)}</option>`).join("")}</select></div>
+      <div class="inline" style="gap:8px"><div class="field" style="flex:1"><label>Type</label><select name="kind">${H.NOTE_KINDS.map(k => `<option value="${esc(k)}">${esc(H.kindLabel ? H.kindLabel(k) : k)}</option>`).join("")}</select></div>
         <label class="inline" style="gap:6px;align-self:flex-end;padding-bottom:6px;font-size:14.5px"><input type="checkbox" name="pin"> Pin it</label></div>
       <p class="muted" style="margin:0;font-size:13.5px">A teammate you @mention gets it in their inbox (the bell).</p>`, "Add the note");
     if (!v || !String(v.text || "").trim()) return;

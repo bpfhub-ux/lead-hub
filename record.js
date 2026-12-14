@@ -218,7 +218,7 @@
     const endSt = ci < 0 && st ? `<span class="rsend t-${HubPill.tone("status", st) || "muted"}" title="${esc(B.statusDesc(st))}">${esc(B.statusLabel(st))}${since != null ? ` · ${esc(dayWord(since))}` : ""}</span>` : "";
     const can = E && !["disqualified", "do_not_contact", "merged"].includes(st);
     const start = can ? (blocked ? `<span class="muted" style="font-size:13px" title="${esc(B.gateTip(L))}">Blocked: no outreach</span>` : `<button class="btn sm" type="button" data-startdeal title="Start an opportunity at Emailed, no reply">Start an opportunity</button>`) : "";
-    return `<div class="rstage" aria-label="Lead status"><span class="rslab" title="The lead's status moves by itself as research, vetting, emails and replies happen">Lead</span><ol>${LEAD_PATH.map(seg).join("")}</ol><div class="rsends">${endSt}${start}</div></div>`;
+    return `<div class="rstage" aria-label="Lead status"><span class="rslab" title="The lead's status moves by itself as research, qualifying, emails and replies happen">Lead</span><ol>${LEAD_PATH.map(seg).join("")}</ol><div class="rsends">${endSt}${start}</div></div>`;
   }
   function wireStageBar(main, L, d, deal, E){
     if (!L || !E) return;

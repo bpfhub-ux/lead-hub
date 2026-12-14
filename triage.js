@@ -167,8 +167,8 @@
           <span style="flex:1"></span>
           <button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>
           ${!canApprove ? `<div class="muted" style="font-size:13px">${esc(approveBlock(r))}</div>` : ""}
-          <details><summary class="muted" style="font-size:13.5px;cursor:pointer">Vetting note, Send back</summary>
-            <textarea id="tqNote" rows="2" placeholder="Vetting note (optional; for Send back, say what Claude should check again)" style="width:100%;min-height:0;margin-top:6px">${esc(r.vetting_note || "")}</textarea>
+          <details><summary class="muted" style="font-size:13.5px;cursor:pointer">Qualify note, Send back</summary>
+            <textarea id="tqNote" rows="2" placeholder="Qualify note (optional; for Send back, say what Claude should check again)" style="width:100%;min-height:0;margin-top:6px">${esc(r.vetting_note || "")}</textarea>
             <div class="inline" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-tqa="note">Save the note</button><button type="button" class="btn sm" data-tqa="back">Send back to Claude</button></div></details>`
           : `<div class="inline" style="gap:6px"><button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>`}
         <section aria-label="What research found"><div class="wph">What research found · each with where it came from</div>
@@ -360,7 +360,9 @@
       R("again")?.addEventListener("click", async () => { const { data, error } = await sb.rpc("rank_screenshots_read_again", { p_rows: [r.id] });
         if (error) return B.toast("Couldn't put them back in line: " + error.message);
         B.toast(data?.screenshots ? `${data.screenshots} screenshot${data.screenshots === 1 ? "" : "s"} back in line to be read.` : "Nothing to read again."); await refreshRow(r); draw(); });
-      R("add")?.addEventListener("click", () => B.typeRanks(r, () => reloadRanks(r)));
+      // v8.12 (Fable P10): the rank form starts on the best series the imported file named when research hasn't set one
+      R("add")?.addEventListener("click", () => { const fs = (r.f || {}).best_series || fileFact(r, "best_series")?.v;
+        B.typeRanks(fs && !(r.f || {}).best_series ? { ...r, f: { ...(r.f || {}), best_series: fs } } : r, () => reloadRanks(r)); });
       // keys
       const pick = n => () => { if (!E) return false; const P = B.PROGRAMS[n]; if (!P) return false; setProgram(r, P); };
       HubKeys.bind(main.querySelector(".tq3"), {

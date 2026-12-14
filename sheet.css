@@ -231,3 +231,8 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 .sh-qx{border:0;background:none;color:var(--accent);font:inherit;font-size:13px;cursor:pointer;padding:3px 6px}
 .sh-qp .mi.on{font-weight:700}
 .sh-qp .mi.on::before{content:"✓ "}
+/* v8.12 (Fable P4): a refused value flashes red as it goes back to what is saved */
+.sh-drawer .df.bad :is(input,select,textarea){outline:2px solid var(--bad);outline-offset:1px}
+/* v8.12 (Fable P1): the selection bar stays one line (it scrolls sideways if the buttons do not fit) so it never covers the filter chips */
+.sh-bulk:not([hidden]){flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
+.sh-bulk:not([hidden]) > *{flex:none}

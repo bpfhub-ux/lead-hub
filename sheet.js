@@ -435,7 +435,7 @@
         ...list.map(v => `<button class="sh-vt" role="tab" data-vt="${esc(v.id)}" aria-selected="${v.id === viewId}" title="${esc(v.name)}${v.shared ? (v.seed_key ? " (team view)" : " (shared" + (v.mine ? "" : " by " + esc(v.ownerName || "a teammate")) + ")") : " (only you)"}">${esc(v.name)}</button>`),
         `<button class="sh-vt add" data-vadd title="Save the current filters and columns as a new view">+ view</button>`].join("");
       $vt.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => useView(b.dataset.vt));
-      $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to vet"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
+      $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to qualify"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
         let busy = false;   // v8.09 (Fable test F6): a double-click made two views
         const go = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
           if (busy) return; busy = true; const btn = p.querySelector('[data-a="new"]'); btn.disabled = true;
@@ -1316,7 +1316,11 @@
             return `<div class="df ${was!==undefined?"chg":""}" data-key="${esc(c.key)}"><label>${esc(c.label)}${st.hidden.includes(c.key)?" <i>hidden in the sheet</i>":""}</label>${input}${was!==undefined?`<span class="was">Changed. Was: ${esc(Array.isArray(was)?was.join(", "):was ?? "(empty)") || "(empty)"}</span>`:""}${cfg.cellTip?.(row, c)?`<span class="aiw">${esc(cfg.cellTip(row, c))}</span>`:""}</div>`; }).join("")}`;
           host.querySelectorAll("[data-k]").forEach(el => { const c = byKey[el.dataset.k];
             const go = async () => { const value = c.type === "check" ? el.checked : c.type === "select" ? (opts(c).find(o => String(o.v) === el.value)?.v ?? null) : el.value;
-              if (await commit([{ row, key: c.key, value }], { raw: c.type === "check" || c.type === "select" })) setTimeout(drawD, 50); };
+              if (await commit([{ row, key: c.key, value }], { raw: c.type === "check" || c.type === "select" })) setTimeout(drawD, 50);
+              // v8.12 (Fable test P4): a refused value ("isn't an email address. Not changed.") goes back to what is saved
+              else { const cur = data.find(r => rk(r) === rk(row)) || row, v = val(c, cur);
+                if (c.type === "check") el.checked = !!v; else if (c.type === "select") el.value = v ?? ""; else if (c.type === "date") el.value = v || ""; else el.value = c.type === "multi" ? (v || []).join(", ") : text(c, cur);
+                el.closest(".df")?.classList.add("bad"); setTimeout(() => el.closest(".df")?.classList.remove("bad"), 2500); } };
             el.onchange = go; if (el.tagName === "INPUT" && el.type === "text") el.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); el.blur(); } }; }); };
 
         d.querySelector("[data-c]").onclick = closeDrawer;
