@@ -13,6 +13,9 @@
 //      where a person picks the author or discards it (round_shot_pick / round_shot_discard). With the add-on off, a person picks
 //      every image's author and types the ranks with Add ranks; nothing is read.
 //   4. the ranks then show in the Queue as usual: nothing is approved by itself.
+// v8.02 (exploratory test, Mon 14 Dec 2026; migration 0395): picking a list only previews who the round would list (numbered, with
+// their links); the round starts on "Start round". The list picker counts authors with no ranks yet (and, apart, those who
+// already have ranks, which a person can include). Close this round asks with the Hub's own dialog.
 (function(){
   "use strict";
   let B = null;
@@ -28,19 +31,64 @@
     return `<span class="wpseg" role="group" aria-label="Show as"><a href="#vetting${l}?view=queue">Queue</a><a href="#vetting${l}?view=table">Table</a><a href="#vetting${l}?view=round" aria-current="page">Screenshot round</a></span>`;
   }
 
-  // No list chosen: pick one (only lists with authors waiting in Qualify).
+  // No list chosen: pick one (only lists with authors a round would show). v8.02: the count is the round's own rule
+  // (screenshot_round_candidates, migration 0395): "need screenshots" = no ranks on file yet; "already have ranks" can be added.
+  // Before, it counted every author waiting for a decision, so a list "with 8 waiting" could open a round of 0.
   async function pickList(main){
-    const sb = B.sb;
+    const sb = B.sb, at = location.hash;
     const { data: batches, error } = await sb.from("research_batches").select("id,name,purpose").or("purpose.is.null,purpose.neq.Blind test");
     if (error) throw error;
     const ids = (batches || []).map(b => b.id), n = {};
     if (ids.length) (await B.fetchAllIn(ids, p => sb.from("research_rows").select("batch").in("batch", p).neq("research_status", "Not researched").is("lead", null).eq("decision", "Waiting")))
       .forEach(r => n[r.batch] = (n[r.batch] || 0) + 1);
-    const lists = (batches || []).filter(b => n[b.id]);
+    const cand = {};
+    await Promise.all((batches || []).filter(b => n[b.id]).map(async b => { const { data } = await sb.rpc("screenshot_round_candidates", { p_list: b.id });
+      const l = Array.isArray(data) ? data : []; cand[b.id] = { need: l.filter(x => !x.has_ranks).length, ranked: l.filter(x => x.has_ranks).length }; }));
+    if (location.hash !== at) return;
+    const lists = (batches || []).filter(b => cand[b.id] && (cand[b.id].need || cand[b.id].ranked));
+    const label = b => { const c = cand[b.id]; return `${b.name} (${c.need} need${c.need === 1 ? "s" : ""} screenshots${c.ranked ? ` · ${c.ranked} already ha${c.ranked === 1 ? "s" : "ve"} ranks` : ""})`; };
     main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:22px">Qualify</h2>${seg("")}</div>
       <div class="panel rnd-intro"><h3 style="margin:0 0 6px">Screenshot round</h3><p style="margin:0 0 10px">Take screenshots of a whole list's authors in one go: open each author's Amazon link from a numbered list, then drop all the screenshots in one place. ${B.aiOn("qualify_screenshots") ? "Claude sorts them to the right authors and reads the ranks; anything it can't place clearly, you pick." : "Claude's sorting is off, so you pick each screenshot's author."}</p>
-      ${lists.length ? `<label>Which list? <select id="rndList" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><option value="">Pick a list</option>${lists.map(b => `<option value="${esc(b.id)}">${esc(b.name)} (${n[b.id]} waiting)</option>`).join("")}</select></label>` : `<p class="muted" style="margin:0">No list has authors waiting in Qualify.</p>`}</div></div>`;
+      ${lists.length ? `<label>Which list? <select id="rndList" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><option value="">Pick a list</option>${lists.map(b => `<option value="${esc(b.id)}">${esc(label(b))}</option>`).join("")}</select></label>
+        <p class="muted" style="margin:8px 0 0;font-size:13.5px">Picking a list only shows its authors. Nothing starts until you press Start round.</p>` : `<p class="muted" style="margin:0">No list has authors waiting in Qualify.</p>`}</div></div>`;
     document.getElementById("rndList")?.addEventListener("change", e => { if (e.target.value) location.hash = "#vetting/" + e.target.value + "?view=round"; });
+  }
+
+  // A list with no open round: show who the round would list (numbered, with their All Books links) and start it only on
+  // "Start round" (v8.02; before, just picking the list started a round).
+  async function preview(main, listId, at){
+    const sb = B.sb, E = B.canEdit();
+    const [c, list] = await Promise.all([sb.rpc("screenshot_round_candidates", { p_list: listId }), sb.from("research_batches").select("id,name").eq("id", listId).maybeSingle()]);
+    if (c.error) throw c.error;
+    const cands = Array.isArray(c.data) ? c.data : [], ids = cands.map(x => x.research_row);
+    const rows = ids.length ? await B.fetchAllIn(ids, p => sb.from("research_rows").select("id,name,f").in("id", p)) : [];
+    if (location.hash !== at) return;
+    const R = Object.fromEntries(rows.map(r => [r.id, r]));
+    const need = cands.filter(x => !x.has_ranks && R[x.research_row]), ranked = cands.filter(x => x.has_ranks && R[x.research_row]);
+    let withRanked = !need.length && ranked.length > 0;
+    const linkOf = r => { const am = (r.f || {}).amazon_author_page; return am ? B.allBooks(String(am)) : ""; };
+    const draw = () => {
+      const shown = withRanked ? cands.filter(x => R[x.research_row]) : need;
+      main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:22px">Qualify</h2>${seg(listId)}
+          <span class="muted">${esc(list.data?.name || "")} · no round started yet</span></div>
+        <div class="panel rnd-intro" style="display:flex;flex-direction:column;gap:10px">
+          <div><h3 style="margin:0 0 4px">Who this round would list</h3>
+            <p class="muted" style="margin:0;font-size:13.5px">${need.length} author${need.length === 1 ? "" : "s"} with no ranks yet${ranked.length ? ` · ${ranked.length} already ha${ranked.length === 1 ? "s" : "ve"} ranks on file (ready to decide in the <a href="#vetting/${esc(listId)}?view=queue">Queue</a>)` : ""}. Authors marked Maybe trad or Not sure who, or with a program already approved, aren't listed.</p></div>
+          ${ranked.length ? `<label class="chk" style="font-size:14px"><input type="checkbox" id="rndWithRanked" ${withRanked ? "checked" : ""}> Also list the ${ranked.length} who already ha${ranked.length === 1 ? "s" : "ve"} ranks (to take fresh screenshots)</label>` : ""}
+          ${shown.length ? `<ol class="rnd-list">${shown.map((x, i) => { const r = R[x.research_row], link = linkOf(r);
+            return `<li><span class="rnd-n">${i + 1}</span><span class="rnd-tick"></span><span class="rnd-who"><b>${esc(r.name)}</b>${x.has_ranks ? ` <span class="rnd-st muted">has ranks</span>` : ""}</span>
+              ${link ? `<a class="btn sm" href="${B.escU(link)}" target="_blank" rel="noopener noreferrer">${B.isAmazonSearch(link) ? "Amazon search ↗" : "All Books ↗"}</a>` : `<span class="muted rnd-nolink">No Amazon link on file</span>`}</li>`; }).join("")}</ol>`
+            : `<p class="muted" style="margin:0">No author on this list needs a screenshot.</p>`}
+          ${E ? `<div class="inline" style="gap:8px;align-items:center"><button type="button" class="btn primary" id="rndStart" ${shown.length ? "" : "disabled"}>Start round${shown.length ? ` (${shown.length})` : ""}</button>
+            <span class="muted" style="font-size:13.5px">Starting opens the drop area for this list's screenshots. You can close the round at any time.</span></div>`
+            : `<p class="muted" style="margin:0">Someone who can edit starts the round.</p>`}</div></div>`;
+      document.getElementById("rndWithRanked")?.addEventListener("change", e => { withRanked = e.target.checked; draw(); });
+      document.getElementById("rndStart")?.addEventListener("click", async e => { e.target.disabled = true;
+        const { error } = await sb.rpc("screenshot_round_open", { p_list: listId, p_with_ranked: withRanked });
+        if (error) { e.target.disabled = false; return B.toast("Couldn't start the round: " + error.message); }
+        if (location.hash === at) view(listId); });
+    };
+    draw();
   }
 
   async function load(rid, listId){
@@ -64,11 +112,14 @@
     clearInterval(timer);
     if (!listId) return pickList(main);
     await B.teamNames();
-    let rid = null;
-    if (E) { const { data, error } = await sb.rpc("screenshot_round_open", { p_list: listId }); if (error) throw error; rid = data; }
-    else { const { data } = await sb.from("screenshot_rounds").select("id").eq("batch", listId).is("closed_at", null).maybeSingle(); rid = data?.id || null; }
+    // v8.02: only an open round is shown; with none, a preview (Start round starts it). Reopening adds newcomers (screenshot_round_open).
+    const { data: openR, error: oe } = await sb.from("screenshot_rounds").select("id").eq("batch", listId).is("closed_at", null).maybeSingle();
+    if (oe) throw oe;
     if (location.hash !== at) return;
-    if (!rid) { main.innerHTML = `<div class="view"><div class="panel">No screenshot round is open for this list.</div></div>`; return; }
+    let rid = openR?.id || null;
+    if (!rid) return preview(main, listId, at);
+    if (E) { const { data, error } = await sb.rpc("screenshot_round_open", { p_list: listId }); if (error) throw error; rid = data || rid; }
+    if (location.hash !== at) return;
     let D = await load(rid, listId);
     if (location.hash !== at) return;
     const ai = B.aiOn("qualify_screenshots"), thumbs = {};
@@ -228,7 +279,9 @@
         B.toast(`${data || 0} screenshot${data === 1 ? "" : "s"} in line for Claude to read.`); refresh(); });
       document.getElementById("rndClose")?.addEventListener("click", async e => {
         const left = D.authors.filter(a => !filedFor(a.research_row).length && stateOf(a) !== "Decided").length;
-        if (left && !confirm(`${left} author${left === 1 ? " has" : "s have"} no screenshot yet. Close the round anyway? They stay in Qualify; a new round lists them again.`)) return;
+        // v8.02: asks with the Hub's own dialog (never the browser's confirm box)
+        const ok = await B.askForm("Close this round?", `<p style="margin:0">${left ? `${left} author${left === 1 ? " has" : "s have"} no screenshot yet. They stay in Qualify; a new round lists them again.` : "Every author on it has a screenshot."} The screenshots and ranks already filed stay.</p>`, "Close the round");
+        if (!ok) return;
         e.target.disabled = true; const { error } = await sb.rpc("screenshot_round_close", { p_round: rid });
         if (error) { e.target.disabled = false; return B.toast("Couldn't close it: " + error.message); }
         setLast(rid, 0); B.toast("Round closed."); location.hash = "#vetting/" + listId + "?view=queue"; });

@@ -37,19 +37,23 @@
   // ---------- the queue's data (the same rows and order as the Table) ----------
   async function loadQueue(listId){
     const sb = B.sb;
-    const { data: batches, error } = await sb.from("research_batches").select("id,name,purpose").or("purpose.is.null,purpose.neq.Blind test");
+    // v8.02: the lists and the waiting rows load side by side (blind-test lists are dropped here, not in the query)
+    const [{ data: batches, error }, waiting] = await Promise.all([sb.from("research_batches").select("id,name,purpose").or("purpose.is.null,purpose.neq.Blind test"),
+      B.fetchAll(() => sb.from("research_rows").select("*").neq("research_status", "Not researched").is("lead", null).eq("decision", "Waiting").order("row_number"))]);
     if (error) throw error;
     const bn = Object.fromEntries((batches || []).map(x => [x.id, x]));
-    const all = Object.keys(bn).length ? await B.fetchAll(() => sb.from("research_rows").select("*").in("batch", Object.keys(bn)).neq("research_status", "Not researched").is("lead", null).eq("decision", "Waiting").order("row_number")) : [];
+    const all = waiting.filter(r => bn[r.batch]);
     const lists = {}; all.forEach(r => lists[r.batch] = (lists[r.batch] || 0) + 1);
     const rows = all.filter(r => !listId || r.batch === listId), ids = rows.map(r => r.id);
     const NS = {}, CL = {}, RK = {}, NL = {}, QC = {};
     if (ids.length) {
-      const [ns, cl, nl, bks] = await Promise.all([
+      const ls = [...new Set(rows.map(r => r.src_lead).filter(Boolean))];
+      const [ns, cl, nl, bks, qcs] = await Promise.all([
         B.fetchAllIn(ids, p => sb.from("qualify_status").select("*").in("research_row", p)),
         B.aiOn("qualify_clear") ? B.fetchAllIn(ids, p => sb.from("qualify_clear").select("research_row,clear_status,flags,deciding_rank,deciding_title,rank_confidence,near_cut,margin,gate_why,screenshot_path").in("research_row", p)) : [],
         B.fetchAllIn(ids, p => sb.from("newsletter_signups").select("research_row,status,signup_url,note").in("research_row", p)),
-        B.fetchAllIn(ids, p => sb.from("books").select("id,research_row,title,kindle_price").in("research_row", p))]);
+        B.fetchAllIn(ids, p => sb.from("books").select("id,research_row,title,kindle_price").in("research_row", p)),
+        ls.length ? B.fetchAllIn(ls, p => sb.from("calls").select("lead,starts_at,status").in("lead", p).gte("starts_at", new Date().toISOString())) : []]);
       ns.forEach(x => NS[x.research_row] = x); cl.forEach(x => CL[x.research_row] = x); nl.forEach(x => NL[x.research_row] = x);
       const rks = bks.length ? (await B.fetchAllIn(bks.map(x => x.id), p => sb.from("book_ranks").select("book,kindle_rank,top_category,top_category_rank,seen_on,seen_by,source,source_url").in("book", p).order("seen_on", { ascending: false })))
         .sort((a, b) => String(b.seen_on || "").localeCompare(String(a.seen_on || ""))) : [];
@@ -58,8 +62,7 @@
         (RK[b.research_row] = RK[b.research_row] || []).push({ title: b.title, rank: k.kindle_rank, on: k.seen_on, by: k.seen_by, cat: k.top_category, catRank: k.top_category_rank, url: k.source_url,
           shot: /^Screenshot uploaded by/.test(k.source || ""), chrome: /^Read from Amazon in .*Chrome by Claude/.test(k.source || ""), free: b.kindle_price != null && Number(b.kindle_price) === 0 }); });
       Object.values(RK).forEach(l => l.sort((a, b) => a.rank - b.rank));
-      const ls = [...new Set(rows.map(r => r.src_lead).filter(Boolean))];
-      if (ls.length) (await B.fetchAllIn(ls, p => sb.from("calls").select("lead,starts_at,status").in("lead", p).gte("starts_at", new Date().toISOString()))).filter(c => !/^Canceled/.test(c.status || ""))
+      qcs.filter(c => !/^Canceled/.test(c.status || ""))
         .forEach(c => { if (!QC[c.lead] || c.starts_at < QC[c.lead]) QC[c.lead] = c.starts_at; });
     }
     return { bn, lists, total: all.length, rows, NS, CL, RK, NL, QC };

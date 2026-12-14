@@ -50,6 +50,7 @@
     const row = (k, v) => v == null || v === "" ? "" : `<span>${esc(k)}</span><span>${v}</span>`;
     const next = ns ? `<section class="wpnext${ns.warn ? " none" : ""}" aria-label="Next step"><div class="wph">Next step</div>
         ${ns.task ? `<div><b>${esc(ns.task.description)}</b></div><div class="muted"><span class="${ns.late ? "rlate" : ""}">${ns.late ? "Overdue · " : "Due "}${esc(ns.due)}</span> · ${esc(ns.task.assigned_to ? S.team[ns.task.assigned_to] || "someone" : "team queue")}${ns.more ? ` · ${ns.more} more open` : ""}</div>`
+          : ns.followUp && HubRecord.followHtml ? HubRecord.followHtml(ns.followUp)
           : `<div>${ns.warn ? "<b>No next step.</b> Nothing is planned, so this could go quiet." : `<span class="muted">Nothing planned.</span>`}</div>`}
         ${ns.consult ? `<div>Next consult: <b>${esc(B.fmtET(ns.consult.at))}</b> <span class="muted">· ${esc(ns.consult.what)}</span></div>` : ""}
         ${B.canEdit() && !L.merged_into ? `<button class="btn sm${ns.task ? "" : " primary"}" type="button" data-fxtask>${ns.task ? "+ Task" : "Add a next step"}</button>` : ""}</section>` : "";

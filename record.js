@@ -48,10 +48,13 @@
     let d = null, L = null, CP = null;
     if (o.lead) {
       B.recDrop(o.lead);
+      // v8.02: the contact's half starts at the same time as the lead's (it waited for the whole lead before: 5-7 s pages)
+      const cpP = B.sb.from("leads").select("contact").eq("id", o.lead).maybeSingle()
+        .then(r => r.data?.contact ? B.contactParts(r.data.contact).then(x => ({ id: r.data.contact, x })) : null).catch(() => null);
       [d] = await Promise.all([B.loadRecord(o.lead), B.loadStatuses(), B.teamNames()]);
       L = d.L;
-      if (!L) { if (location.hash === at) main.innerHTML = `<div class="panel">That lead isn't here. <a href="#crm">Back to all leads</a></div>`; return; }
-      if (L.contact) { CP = await B.contactParts(L.contact); if (!CP || CP.missing !== undefined || CP.redirect) CP = null; }
+      if (!L) { if (location.hash === at) main.innerHTML = `<div class="view"><div class="panel" role="alert" style="max-width:560px"><h2 style="margin:0 0 6px;font-size:22px">Not found</h2><p style="margin:0 0 12px">That lead isn't here. The link may be mistyped, or the lead was merged or removed.</p><a class="btn primary" href="#crm">Back to all leads</a></div></div>`; return; }
+      if (L.contact) { const got = await cpP; CP = got && got.id === L.contact ? got.x : await B.contactParts(L.contact); if (!CP || CP.missing !== undefined || CP.redirect) CP = null; }
     } else {
       [CP] = await Promise.all([B.contactParts(o.contact), B.loadStatuses(), B.teamNames()]);
       if (location.hash !== at) return;
@@ -170,8 +173,13 @@
   }
   async function addTask(L, deal){
     const row = await B.askNewTask("New task for " + (L.name || "this lead"), L.id); if (!row) return;
+    // v8.02: the Next step box shows the new task at once ("Saving…"); a failed save puts the box back and says why
+    const box = document.querySelector(".rnext"), was = box?.innerHTML, wasCls = box?.className;
+    if (box) { box.classList.remove("none"); box.setAttribute("aria-busy", "true");
+      box.querySelector(".rnb")?.insertAdjacentHTML("afterbegin", `<div class="rsaving"><b>${esc(row.description)}</b> <span class="muted" style="font-size:13.5px">· Saving…</span></div>`); }
     const { error } = await B.sb.from("tasks").insert({ ...row, opportunity: deal && ["In progress", "Stalled"].includes(deal.status) ? deal.id : null });
-    if (error) return B.toast("Couldn't add the task: " + error.message);
+    if (error) { if (box && box.isConnected) { box.innerHTML = was; box.className = wasCls; box.removeAttribute("aria-busy"); wireNextStep(box.parentElement, L, deal); }
+      return B.toast("Couldn't add the task: " + error.message); }
     B.recDrop(L.id); B.toast("Task added"); refresh();
   }
 
@@ -237,22 +245,30 @@
       .map(i => ({ at: i.calendly_events.start_at, what: i.calendly_events.name || "Calendly meeting" }));
     const consult = [...calls, ...cal].sort((a, b) => new Date(a.at) - new Date(b.at))[0] || null;
     const active = (deal && ["In progress", "Stalled"].includes(deal.status)) || ["qualified", "emailed", "in_conversation"].includes(L?.status);
-    const warn = !t && !consult && !!active && !L?.merged_into && L?.gate !== "Blocked";
+    // v8.02: the opportunity's own follow-up date counts as a plan (a Pipeline card said "No next step" beside "Follow up Tue 24
+    // Nov"); when it has passed, it shows as overdue instead of "No next step".
+    const etToday = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+    const fuOpen = deal && deal.next_follow_up && (!deal.stage || (B.DEAL_OPEN || []).includes(deal.stage)) && (!deal.status || ["In progress", "Stalled"].includes(deal.status));
+    const followUp = !t && fuOpen ? { date: deal.next_follow_up, late: String(deal.next_follow_up).slice(0, 10) < etToday, when: dateOnly(deal.next_follow_up) } : null;
+    const warn = !t && !consult && !followUp && !!active && !L?.merged_into && L?.gate !== "Blocked";
     let due = "", late = false, dueShort = "";
     if (t) { const key = B.taskDueKey(t); late = t.status === "Overdue" || (key !== "9999" && new Date(key) < now);
       due = t.due_at ? B.fmtET(t.due_at) : t.due_date ? dateOnly(t.due_date) : "no due date";
       dueShort = t.due_at ? dateOnly(B.etDate ? B.etDate(t.due_at) : t.due_at) : t.due_date ? dateOnly(t.due_date) : ""; }
-    return { task: t, more: Math.max(0, open.length - 1), consult, warn, late, due, dueShort };
+    return { task: t, more: Math.max(0, open.length - 1), consult, warn, late, due, dueShort, followUp };
   }
+  // The opportunity's follow-up date as the next step (no open task): "Follow up · Overdue · Tue 24 Nov".
+  const followHtml = f => `<div><b>Follow up</b> <span class="${f.late ? "rlate" : "muted"}" style="font-size:13.5px">· ${f.late ? "Overdue · " : ""}${esc(f.when)}</span></div><div class="muted" style="font-size:13.5px">The opportunity's follow-up date. Add a task to say what to do.</div>`;
   function nextStep(L, d, deal, E){
     const S = B.S, ns = nextStepOf(L, d, deal), t = ns.task, consult = ns.consult, warn = ns.warn, late = ns.late, due = ns.due;
     return `<section class="rnext${warn ? " none" : ""}" aria-label="Next step"><div class="rnh">Next step</div><div class="rnb">
       ${t ? `<div><b>${esc(t.description)}</b></div><div class="muted" style="font-size:13.5px"><span class="${late ? "rlate" : ""}">${late ? "Overdue · " : "Due "}${esc(due)}</span> · ${esc(t.assigned_to ? S.team[t.assigned_to] || "someone" : "team queue")}${ns.more ? ` · <a href="#" data-go="deal">${ns.more} more open</a>` : ""}</div>`
+        : ns.followUp ? followHtml(ns.followUp)
         : `<div>${warn ? "<b>No next step.</b> Nothing is planned for this lead, so it could go quiet. Add a task." : `<span class="muted">Nothing planned.</span>`}</div>`}
       ${consult ? `<div style="font-size:13.5px;margin-top:4px">Next consult: <b>${esc(B.fmtET(consult.at))}</b> <span class="muted">· ${esc(consult.what)}</span></div>` : ""}</div>
       ${E ? `<button class="btn sm${t ? "" : " primary"}" type="button" data-addnext>${t ? "+ Task" : "Add a next step"}</button>` : ""}</section>`;
   }
   function wireNextStep(main, L, deal){ main.querySelector("[data-addnext]")?.addEventListener("click", () => addTask(L, deal)); }
 
-  window.HubRecord = { init(b){ B = b; }, page, refresh, showing, nextStepOf };
+  window.HubRecord = { init(b){ B = b; }, page, refresh, showing, nextStepOf, followHtml };
 })();

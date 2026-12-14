@@ -41,10 +41,12 @@
 .rnext{display:flex;align-items:flex-start;gap:12px;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--panel);padding:10px 12px;margin-bottom:12px}
 .rnext.none{border-left-color:var(--warn);background:var(--warn-soft)}
 .rnh{font:700 11.5px/1.6 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--muted);white-space:nowrap}
-.rnb{flex:1;min-width:0;font-size:14.5px;overflow-wrap:anywhere}
+/* v8.02: the text keeps at least ~16em; when the middle column is narrower than that plus the heading and button (laptop
+   widths, with both side columns showing), the button drops under the text instead of squeezing it to a word per line */
+.rnext{flex-wrap:wrap}
+.rnb{flex:1 1 16em;min-width:min(16em,100%);font-size:14.5px;overflow-wrap:break-word}
 .rnext .btn{flex:0 0 auto}
 .rlate{color:var(--bad);font-weight:600}
-@media (max-width:640px){.rnext{flex-wrap:wrap}}
 
 /* the tab row's counts */
 .rtabs2 small{font:500 12px/1 var(--mono);color:var(--muted);margin-left:3px}

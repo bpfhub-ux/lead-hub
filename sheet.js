@@ -147,7 +147,10 @@
     let srv = { sig: null, total: null, loading: false, done: false, seq: 0, t: 0, allSig: null, measured: false, first: true };
     const RH = () => HEIGHTS[st.rowH] || 34;
 
-    function baseState(){ const d = cfg.defaults || {}; return { order:[], hidden:[...(d.hidden||[])], widths:{}, frozen: d.frozen ?? 1, sort: clone(d.sort||[]), filters: clone(d.filters||[]), conj:"and", group: d.group || "", collapsed:[], rowH: d.rowH || "short", wrap:[...(d.wrap||[])], colors: clone(d.colors||[]), sums: { ...(d.sums||{}) }, mode:"grid", boardKey: d.boardKey || "", q:"" }; }
+    // v8.02: retired: true marks an old field kept for history ("Old stage"): hidden by default and listed last, under
+    // "Retired", in the column, sort, group and filter pickers, so nobody picks it by mistake next to the current one.
+    function retiredKeys(){ return (cfg.columns || []).filter(c => c.retired).map(c => c.key); }
+    function baseState(){ const d = cfg.defaults || {}; return { order:[], hidden:[...new Set([...(d.hidden||[]), ...retiredKeys()])], widths:{}, frozen: d.frozen ?? 1, sort: clone(d.sort||[]), filters: clone(d.filters||[]), conj:"and", group: d.group || "", collapsed:[], rowH: d.rowH || "short", wrap:[...(d.wrap||[])], colors: clone(d.colors||[]), sums: { ...(d.sums||{}) }, mode:"grid", boardKey: d.boardKey || "", q:"" }; }
 
     // ---------- Columns and values ----------
     function setColumns(list){
@@ -974,10 +977,14 @@
     // v7.74 (Kyle, Wed 9 Dec 2026: organize the filter and column lists "like professional software does"): columns can carry a
     // group (cfg.groups gives the order); the pickers show them under group headings, with a search box for filters and columns.
     const grouped = () => cols.some(c => c.group);
-    const groupOrder = () => [...new Set([...(cfg.groups || []), ...cols.map(c => c.group || "Other")])];
-    const inGroups = list => groupOrder().map(g => [g, list.filter(c => (c.group || "Other") === g)]).filter(([, l]) => l.length);
+    const RETIRED = "Retired";
+    const gOf = c => c.retired ? RETIRED : (c.group || "Other");
+    const groupOrder = () => [...new Set([...(cfg.groups || []), ...cols.filter(c => !c.retired).map(gOf)]), ...(cols.some(c => c.retired) ? [RETIRED] : [])];
+    const inGroups = list => groupOrder().map(g => [g, list.filter(c => gOf(c) === g)]).filter(([, l]) => l.length);
     const colOpts = (cur, filter = () => true) => { const one = c => `<option value="${esc(c.key)}" ${c.key===cur?"selected":""}>${esc(c.label)}</option>`;
-      return grouped() ? inGroups(cols.filter(filter)).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(one).join("")}</optgroup>`).join("") : cols.filter(filter).map(one).join(""); };
+      const live = cols.filter(c => filter(c) && !c.retired), old = cols.filter(c => filter(c) && c.retired);
+      return grouped() ? inGroups(cols.filter(filter)).map(([g, l]) => `<optgroup label="${esc(g)}">${l.map(one).join("")}</optgroup>`).join("")
+        : live.map(one).join("") + (old.length ? `<optgroup label="${RETIRED} (old fields)">${old.map(one).join("")}</optgroup>` : ""); };
     // The searchable field list (filters): group headings, the current field marked
     const fieldList = (cur, filter = () => true) => `<input type="search" data-fq placeholder="Search fields" aria-label="Search fields"><div class="sh-fl" role="listbox">${
       inGroups(cols.filter(filter)).map(([g, l]) => `<div class="sh-fgh" data-g="${esc(g)}">${esc(g)}</div>${l.map(c => `<button type="button" class="mi${c.key===cur?" on":""}" data-pk="${esc(c.key)}" data-g="${esc(g)}" role="option" aria-selected="${c.key===cur}">${esc(c.label)}</button>`).join("")}`).join("")}</div>`;
@@ -1054,7 +1061,8 @@
       if (grouped()) return fieldsPopGrouped(b);
       pop(b, `<h4>Columns</h4><div class="pane"><input type="text" data-q placeholder="Find a column"><div class="row"><button class="btn sm" data-show>Show all</button><button class="btn sm" data-hide>Hide all</button></div><div class="opts fl" style="max-height:340px"></div></div>`, (p, place) => {
         const draw = () => { const q = p.querySelector("[data-q]").value.toLowerCase(); const el = p.querySelector(".fl");
-          el.innerHTML = st.order.map(k => byKey[k]).filter(c => c && c.label.toLowerCase().includes(q)).map(c => `<label class="chk" draggable="true" data-k="${esc(c.key)}"><span style="cursor:grab;color:var(--muted)">⠿</span><input type="checkbox" ${st.hidden.includes(c.key)?"":"checked"}> ${esc(c.label)}${c.editable?"":` <span class="hint">read-only</span>`}</label>`).join("");
+          const hitc = st.order.map(k => byKey[k]).filter(c => c && c.label.toLowerCase().includes(q)), oldc = hitc.filter(c => c.retired);
+          el.innerHTML = [...hitc.filter(c => !c.retired), ...oldc].map(c => `${c === oldc[0] ? `<div class="sh-fgh">${RETIRED} (old fields)</div>` : ""}<label class="chk" draggable="true" data-k="${esc(c.key)}"><span style="cursor:grab;color:var(--muted)">⠿</span><input type="checkbox" ${st.hidden.includes(c.key)?"":"checked"}> ${esc(c.label)}${c.editable?"":` <span class="hint">read-only</span>`}</label>`).join("");
           el.querySelectorAll("label[data-k]").forEach(l => { const k = l.dataset.k;
             l.querySelector("input").onchange = e => { st.hidden = e.target.checked ? st.hidden.filter(x => x !== k) : [...st.hidden, k]; full(); save(); };
             l.ondragstart = e => e.dataTransfer.setData("text/x-col", k); l.ondragover = e => e.preventDefault();
@@ -1173,18 +1181,31 @@
           const blob = new Blob(["﻿" + aoa.map(l => l.map(v => csvCell(String(v))).join(",")).join("\r\n")], { type:"text/csv" });
           const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name + ".csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }); });
     }
+    // v8.02 (exploratory test): no field is picked to start with (it was Name, so a quick Enter could rename every ticked row).
+    // Names and email addresses (identity: true, the first column, email columns, or name / email / first / last name) sit
+    // apart at the end and ask once more, in the sheet's own box, before changing. Retired fields aren't offered.
+    const IDENT_KEYS = ["name", "email", "first_name", "last_name", "alt_emails"];
+    const isIdentity = c => c.identity === true || (c.identity !== false && (c === cols[0] || c.type === "email" || IDENT_KEYS.includes(c.key)));
+    const rowsWord = n => `${n} row${n === 1 ? "" : "s"}`;
     function setFieldPop(b){
-      const rows = selectedRows(), ed = cols.filter(c => c.editable && c.type !== "long" && c.bulkSet !== false);
-      pop(b, `<h4>Change a field for ${rows.length} rows</h4><div class="pane"><select data-k>${ed.map(c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`).join("")}</select><div data-v></div><div class="row"><button class="btn sm primary" data-go>Change ${rows.length} rows</button></div><p class="hint">${MOD}+Z undoes it.</p></div>`, (p, place) => {
-        const vEl = p.querySelector("[data-v]"), kEl = p.querySelector("[data-k]");
-        const drawV = () => { const c = byKey[kEl.value];
-          vEl.innerHTML = c.type === "select" ? `<select data-in><option value="">(empty)</option>${opts(c).map(o => `<option value="${esc(o.v)}">${esc(o.l)}</option>`).join("")}</select>`
+      const rows = selectedRows(), ed = cols.filter(c => c.editable && c.type !== "long" && c.bulkSet !== false && !c.retired);
+      const one = c => `<option value="${esc(c.key)}">${esc(c.label)}</option>`, plain = ed.filter(c => !isIdentity(c)), ident = ed.filter(isIdentity);
+      pop(b, `<h4>Change a field for ${rowsWord(rows.length)}</h4><div class="pane"><select data-k aria-label="Which field"><option value="">Pick a field…</option>${plain.map(one).join("")}${ident.length ? `<optgroup label="Names and emails (asks first)">${ident.map(one).join("")}</optgroup>` : ""}</select><div data-v></div><div class="row"><button class="btn sm primary" data-go disabled>Change ${rowsWord(rows.length)}</button></div><p class="hint">${MOD}+Z undoes it.</p></div>`, (p, place) => {
+        const vEl = p.querySelector("[data-v]"), kEl = p.querySelector("[data-k]"), go = p.querySelector("[data-go]");
+        const drawV = () => { const c = byKey[kEl.value]; go.disabled = !c;
+          vEl.innerHTML = !c ? "" : c.type === "select" ? `<select data-in><option value="">(empty)</option>${opts(c).map(o => `<option value="${esc(o.v)}">${esc(o.l)}</option>`).join("")}</select>`
             : c.type === "check" ? `<label class="chk"><input type="checkbox" data-in> Checked</label>` : `<input ${c.type==="date"?'type="date"':'type="text"'} data-in placeholder="New value${c.type==="multi"?" (separate with commas)":""}">`; place(); };
-        kEl.onchange = drawV; drawV();
-        p.querySelector("[data-go]").onclick = async () => { const c = byKey[kEl.value], inp = vEl.querySelector("[data-in]");
+        kEl.onchange = drawV; drawV(); setTimeout(() => kEl.focus(), 0);
+        const run = async (c, value) => { closePop(); const ok = await commit(rows.map(row => ({ row, key: c.key, value })), { raw: c.type === "check" || c.type === "select" });
+          if (ok) say(`Changed ${c.label} for ${rowsWord(rows.length)}.`); };
+        go.onclick = async () => { const c = byKey[kEl.value]; if (!c) return kEl.focus(); const inp = vEl.querySelector("[data-in]");
           const value = c.type === "check" ? inp.checked : c.type === "select" ? (opts(c).find(o => String(o.v) === inp.value)?.v ?? null) : inp.value;
-          closePop(); const ok = await commit(rows.map(row => ({ row, key: c.key, value })), { raw: c.type === "check" || c.type === "select" });
-          if (ok) say(`Changed ${c.label} for ${rows.length} rows.`); };
+          if (!isIdentity(c)) return run(c, value);
+          const shown = c.type === "check" ? (value ? "checked" : "unchecked") : String(value ?? "").trim() || "(empty)";
+          p.querySelector(".pane").innerHTML = `<p style="margin:0 0 8px">Change <b>${esc(c.label)}</b> to “${esc(shown)}” on <b>${rowsWord(rows.length)}</b>?</p>
+            <p class="hint" style="margin:0 0 10px">${rows.length > 1 ? `Every one of the ${rows.length} rows gets the same ${esc(c.label.toLowerCase())}, so they can't be told apart by it any more. ` : ""}${MOD}+Z undoes it right after.</p>
+            <div class="row"><button class="btn sm" data-yes style="color:var(--bad)">Yes, change ${rowsWord(rows.length)}</button><button class="btn sm" data-no>Cancel</button></div>`;
+          place(); p.querySelector("[data-no]").onclick = closePop; p.querySelector("[data-yes]").onclick = () => run(c, value); p.querySelector("[data-no]").focus(); };
       });
     }
     function helpPop(b){ const K = SHORTCUTS();
@@ -1200,7 +1221,7 @@
     // v7.19: a saved layout or view hides only the columns it hid itself; a column added since it was saved follows the sheet's
     // defaults (shown, unless the sheet starts it hidden)
     function newCols(saved){ const o = saved && saved.order || []; if (!o.length) return;
-      const fresh = cfg.columns.map(c => c.key).filter(k => !o.includes(k)), dh = (cfg.defaults || {}).hidden || [];
+      const fresh = cfg.columns.map(c => c.key).filter(k => !o.includes(k)), dh = [...((cfg.defaults || {}).hidden || []), ...retiredKeys()];
       if (fresh.length) st.hidden = [...(st.hidden || []).filter(k => !fresh.includes(k)), ...fresh.filter(k => dh.includes(k))]; }
     function apply(s){ s = clone(s || {}); if (Array.isArray(s.show)) { const keys = cfg.columns.map(c => c.key), sh = s.show.filter(k => keys.includes(k));
         s.order = [...sh, ...keys.filter(k => !sh.includes(k))]; s.hidden = keys.filter(k => !sh.includes(k)); delete s.show; }
