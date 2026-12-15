@@ -101,3 +101,8 @@
 .skiplink{position:absolute;left:8px;top:-60px;z-index:200;padding:8px 12px;border-radius:8px;background:var(--ink);color:var(--bg);border:0;font:600 14px/1 inherit}
 .skiplink:focus{top:8px}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* v8.36 Ask BPF button in the top bar */
+.hbtn.hask{width:auto;gap:6px;padding:0 12px;color:var(--accent);font-weight:600;font-size:14px;display:inline-flex;align-items:center}
+.hbtn.hask:hover{background:var(--accent-soft)}
+@media (max-width:640px){.hbtn.hask span{display:none}.hbtn.hask{padding:0 8px}}

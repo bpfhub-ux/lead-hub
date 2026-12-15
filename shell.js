@@ -168,6 +168,11 @@
       if (menu && !menu.hidden && !m.contains(e.target)) { menu.hidden = true; btn?.setAttribute("aria-expanded", "false"); } })); }
 
   // ---------- the top bar ----------
+  // v8.36 Ask BPF (Kyle, Tue 15 Dec 2026: "find a way to make it work in the hub without the api"): the Ask window is a claude.ai
+  // artifact that runs Claude on the person's own seat with their own BPF Hub connector (docs/ask-bpf-plan.md). Shown only while
+  // the ask_bpf add-on is on and the person hasn't chosen the people-only view.
+  const ASK_URL = "https://claude.ai/artifact/S8QLRQMfGX3s79taYkYVu6";
+  const askOk = () => { try { return !H.aiView("ask_bpf").hide; } catch { return false; } };
   function topbar(){
     const me = H.S.me || {}, kbd = isMac ? "⌘K" : "Ctrl K";
     const acts = canAct() ? ACTIONS.map(a => `<button type="button" role="menuitem" data-hact="${a.k}">${icon(a.icon)}${esc(a.label)}</button>`).join("")
@@ -177,6 +182,7 @@
       <a class="brand" href="#today" title="Home"><span class="logo" aria-hidden="true">B</span><b>BPF Hub</b></a>
       <div class="hsearch" role="search"><span class="mag" aria-hidden="true">${icon("search")}</span><input id="hsq" type="search" autocomplete="off" spellcheck="false" placeholder="Search or run an action…" aria-label="Search records and actions" role="combobox" aria-controls="hsres" aria-expanded="false" aria-autocomplete="list"><kbd>${kbd}</kbd><div class="hsres" id="hsres" role="listbox" hidden></div></div>
       <div class="hact">
+        ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask BPF: ask about the Hub, a customer or a list. Opens beside the Hub in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
         <div class="hm"><button class="hbtn plus" id="hPlus" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New" title="New: task, note, lead…">${icon("plus")}</button>
           <div class="hmenu" role="menu" aria-label="New" hidden>${acts}</div></div>
         <div class="hm" id="hBell"></div>
