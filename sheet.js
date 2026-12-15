@@ -44,8 +44,13 @@
    Server mode (v7.67, Kyle Wed 9 Dec 2026: "go ahead and build the filtering done on the server"):
      server: { page: async ({ q, filters, conj, sort, offset, limit, count, cols }) => ({ rows, total }) }   (cols: only these, for Download)
      The database searches, filters, sorts and pages (sheet_rows, migration 0238); the sheet holds only the rows loaded so far,
-     loads the next 100 as you scroll, and gets every matching row for Download and "Select all N matching". Group, Board and
-     Find & replace are off in server mode (they need every row in the browser). api.reload() asks again. */
+     loads the next 100 as you scroll, and gets every matching row for Download and "Select all N matching". Board is off in
+     server mode (it needs every row in the browser). api.reload() asks again.
+     v8.32 (Workbench II batch 6, Kyle Tue 15 Dec 2026): Group works in server mode when server.groups (or server.page.groups) is
+     given: async ({ q, filters, conj, key, order }) => ({ groups: [{ k, n }], total, more }) (sheet_groups, migration 0420). The
+     group headings carry the database's counts for the whole filtered set; an open group loads its own rows 100 at a time
+     (page({ ..., group: { key, value } })), sorted by the sheet's sort. server.replace (Contacts) gives Find & replace on the
+     server: { cols: [keys], run: async ({ q, filters, conj, ids, key, find, repl, matchCase, whole, apply }) => result }. */
 (() => {
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -154,6 +159,13 @@
     const rk = r => cfg.rowKey ? cfg.rowKey(r) : (r.id ?? data.indexOf(r));
     const srvOn = !!cfg.server, PAGE = cfg.server?.size || 100;
     let srv = { sig: null, total: null, loading: false, done: false, seq: 0, t: 0, allSig: null, measured: false, first: true };
+    // Server-side Group (v8.32): grp.list = the groups and their counts from the database; grp.rows = each open group's loaded rows
+    const srvGroupsFn = cfg.server && (cfg.server.groups || cfg.server.page?.groups) || null;
+    let grp = { sig: null, list: null, more: false, count: 0, rows: new Map(), seq: 0, t: 0 };
+    const sgOn = () => srvOn && !!srvGroupsFn && !!st.group && !!byKey[st.group];
+    const canGroup = () => !srvOn || !!srvGroupsFn;
+    const srvReplace = srvOn ? cfg.server.replace || null : null;
+    const canFind = () => !srvOn || !!srvReplace;
     const RH = () => HEIGHTS[st.rowH] || 36;
 
     // v8.02: retired: true marks an old field kept for history ("Old stage"): hidden by default and listed last, under
@@ -224,19 +236,32 @@
       ws = vc.map(c => st.widths[c.key] || autoW[c.key] || c.width); xs = []; let x = G; ws.forEach(w => { xs.push(x); x += w; }); totalW = x;
       const q = st.q.trim().toLowerCase();
       const fl = st.filters.filter(ready);
-      const grp = !srvOn && st.group && byKey[st.group];
+      const grpOn = !srvOn && st.group && byKey[st.group];
       let rows;
-      if (srvOn) { rows = data; const sg = JSON.stringify(srvSpec()); if (sg !== srv.sig) { srv.sig = sg; srvFetch(true); } }
+      if (srvOn && sgOn()) { const sg = JSON.stringify(srvSpec()), gs = sg + "\u0001" + st.group; rows = [];
+        if (gs !== grp.sig) { grp.sig = gs; srv.sig = sg; grpLoad(); } }
+      else if (srvOn) { if (grp.sig) { grp.sig = null; grp.list = null; grp.rows = new Map(); grp.seq++; clearTimeout(grp.t); srv.sig = null; data = []; }
+        rows = data; const sg = JSON.stringify(srvSpec()); if (sg !== srv.sig) { srv.sig = sg; srvFetch(true); } }
       else { const cv = cfg.scope ? views.find(v => v.id === viewId) || null : null;
         scoped = cfg.scope ? data.filter(row => cfg.scope(row, cv)) : data;
         rows = scoped.filter(row => (!q || vc.some(c => text(c, row).toLowerCase().includes(q))) &&
         (!fl.length || (st.conj === "or" ? fl.some(f => test(f, row)) : fl.every(f => test(f, row))))); }
-      const sorts = srvOn ? [] : [...(grp ? [{ key: st.group, dir: "asc" }] : []), ...st.sort.filter(s => byKey[s.key])];
+      const sorts = srvOn ? [] : [...(grpOn ? [{ key: st.group, dir: "asc" }] : []), ...st.sort.filter(s => byKey[s.key])];
       if (sorts.length) rows = rows.map((r, i) => [r, i]).sort((A, B) => { for (const s of sorts) { const c = byKey[s.key], a = sortVal(c, A[0]), b = sortVal(c, B[0]);
           if (a === null && b === null) continue; if (a === null) return 1; if (b === null) return -1;
           const d = typeof a === "number" && typeof b === "number" ? a - b : coll.compare(String(a), String(b)); if (d) return s.dir === "desc" ? -d : d; } return A[1] - B[1]; }).map(p => p[0]);
       vis = []; items = []; itemOf = [];
-      if (grp) {
+      if (sgOn()) {
+        // the database's groups in its order; an open group shows the rows loaded so far, then a "more" line that loads the next
+        // page when it scrolls into view (or is clicked)
+        const c = byKey[st.group];
+        (grp.list || []).forEach(g => { const id = gId(g.k); items.push({ type:"g", label: gLabel(c, g.k), id, k: g.k, n: g.n, col: c });
+          if (st.collapsed.includes(id)) return;
+          const gr = grp.rows.get(g.k);
+          (gr ? gr.rows : []).forEach(row => { itemOf.push(items.length); items.push({ type:"r", i: vis.length }); vis.push(row); });
+          if (!gr || !gr.done) items.push({ type:"m", k: g.k, left: g.n - (gr ? gr.rows.length : 0), loading: !!gr?.loading, err: gr?.err || "" }); });
+        if (grp.more) items.push({ type:"m", k: null, left: 0, note: `Showing the first ${grp.list.length.toLocaleString()} of ${grp.count.toLocaleString()} groups. Filter to see the rest.` });
+      } else if (grpOn) {
         const c = byKey[st.group]; let cur = null, gi = null;
         rows.forEach(row => { const g = text(c, row) || "(empty)";
           if (g !== cur) { cur = g; gi = { type:"g", label:g, n:0, col:c }; items.push(gi); }
@@ -276,7 +301,44 @@
       };
       if (reset) { srv.t = setTimeout(go, srv.first ? 0 : 250); srv.first = false; } else go();
     }
-    function srvMore(){ if (srvOn && !srv.loading && !srv.done && $sc.scrollTop + $sc.clientHeight > HEAD + bodyH - 500) srvFetch(false); }
+    function srvMore(){ if (srvOn && !sgOn() && !srv.loading && !srv.done && $sc.scrollTop + $sc.clientHeight > HEAD + bodyH - 500) srvFetch(false); }
+    // Server-side Group (v8.32). A group's id (what st.collapsed keeps) is its key, "(empty)" for none; its heading is the key in
+    // words: a choice's label, each tag's label, a month for a date column.
+    const gId = k => k === "" || k === null || k === undefined ? "(empty)" : String(k);
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    function gLabel(c, k){
+      if (k === "" || k === null || k === undefined) return "(empty)";
+      if (DATEY(c.type)) { const m = /^(\d{4})-(\d{2})$/.exec(k); return m ? `${MONTHS[+m[2] - 1]} ${m[1]}` : k; }
+      if (["tags", "multi"].includes(c.type)) { const o = opts(c); return String(k).split(", ").map(v => o.find(x => String(x.v) === v)?.l ?? v).join(", "); }
+      if (c.type === "select") { const o = opts(c).find(x => String(x.v) === String(k)); return o ? o.l : String(k); }
+      return String(k);
+    }
+    function grpLoad(){
+      clearTimeout(grp.t); clearTimeout(srv.t); srv.seq++; const my = ++grp.seq;   // a page of ungrouped rows still on its way is dropped
+      grp.list = null; grp.more = false; grp.rows = new Map(); data = []; rowSel.clear(); srv.allSig = null; srv.total = null; srv.loading = true; srv.resetting = true;
+      grp.t = setTimeout(async () => {
+        const spec = JSON.parse(srv.sig), c = byKey[st.group];
+        try { const r = await srvGroupsFn({ q: spec.q, filters: spec.filters, conj: spec.conj, key: st.group, order: c.type === "select" && !c.text ? opts(c).map(o => String(o.v)) : null });
+          if (my !== grp.seq) return;
+          grp.list = r.groups || []; grp.more = !!r.more; grp.count = r.count ?? grp.list.length; srv.total = r.total ?? grp.list.reduce((a, g) => a + g.n, 0); $sc.scrollTop = 0; }
+        catch (e) { if (my === grp.seq) { grp.list = []; srv.total = 0; say("Couldn't group the rows: " + (e.message || e)); } }
+        finally { if (my === grp.seq) { srv.loading = false; srv.resetting = false; compute(); paint(); statusBar(); } }
+      }, srv.first ? 0 : 250); srv.first = false;
+    }
+    async function grpFetch(k){
+      if (k === null || !grp.list) return;
+      let gr = grp.rows.get(k); if (!gr) grp.rows.set(k, gr = { rows: [], done: false, loading: false, err: "" });
+      if (gr.loading || gr.done) return;
+      gr.loading = true; gr.err = ""; const sig = grp.sig, spec = JSON.parse(srv.sig);
+      try { const r = await cfg.server.page({ ...spec, group: { key: st.group, value: k }, offset: gr.rows.length, limit: PAGE, count: false });
+        if (sig !== grp.sig) return;
+        const got = r.rows || [], have = new Set(data.map(rk)), fresh = got.filter(x => !have.has(rk(x)));
+        gr.rows.push(...fresh); data.push(...fresh);
+        gr.done = got.length < PAGE || gr.rows.length >= (grp.list.find(g => g.k === k)?.n ?? 0);
+        if (!srv.measured && got.length) { srv.measured = true; measureAuto(); } }
+      catch (e) { if (sig === grp.sig) { gr.err = e.message || String(e); say("Couldn't load the group: " + gr.err); } }
+      finally { if (sig === grp.sig) { gr.loading = false; compute(); paint(); } }
+    }
     // Every row that matches (for Download and "Select all N matching"), 1,000 at a time
     async function srvAll(cols){
       const spec = JSON.parse(srv.sig), out = [];
@@ -285,7 +347,7 @@
         out.push(...rs); if (rs.length < 1000 || out.length >= 250000) break; }
       return out;
     }
-    const allOn = () => srvOn && srv.allSig !== null && srv.allSig === srv.sig && data.length > 0 && data.every(r => rowSel.has(rk(r)));
+    const allOn = () => srvOn && !sgOn() && srv.allSig !== null && srv.allSig === srv.sig && data.length > 0 && data.every(r => rowSel.has(rk(r)));
     const bulkRows = async () => allOn() ? await srvAll() : selectedRows();
     function clampSel(){ if (!sel) return; if (!vis.length || !vc.length) { sel = null; return; }
       const cl = p => ({ r: Math.max(0, Math.min(vis.length-1, p.r)), c: Math.max(0, Math.min(vc.length-1, p.c)) }); sel = { a: cl(sel.a), f: cl(sel.f) }; }
@@ -344,7 +406,7 @@
         <span class="sh-sep"></span>
         ${cfg.views ? `<button class="sh-tb ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
         ${boardCols().length ? `<button class="sh-tb ${st.mode==="board"?"on":""}" data-t="mode" title="Switch between the sheet and a board of cards">${st.mode==="board"?"▦ <span class='lbl'>Sheet</span>":"▥ <span class='lbl'>Board</span>"}</button>` : ""}
-        <button class="sh-tb" data-t="find" title="Find and replace (${MOD}+Shift+F)">⌕ <span class="lbl">Find &amp; replace</span></button>
+        ${canFind() ? `<button class="sh-tb" data-t="find" title="Find and replace (${MOD}+Shift+F)">⌕ <span class="lbl">Find &amp; replace</span></button>` : ""}
         <button class="sh-tb" data-t="export" title="Export the rows showing">⤓ <span class="lbl">Export</span></button>
         <span class="sh-sep"></span>
         <button class="sh-tb" data-t="undo" title="Undo (${MOD}+Z)" ${undo.length?"":"disabled"} aria-label="Undo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
@@ -543,10 +605,10 @@
     const anchor = t => $bar.querySelector(`[data-t="${t}"]`) || $bar.querySelector('[data-t="more"]') || $bar;
     function morePop(b){
       const k = st.colors.length;
-      const items = [!srvOn && ["group", `▤ Group${st.group && byKey[st.group] ? `: ${esc(byKey[st.group].label)}` : ""}`], ["colors", `◐ Colors${k ? ` (${k})` : ""}`],
+      const items = [canGroup() && ["group", `▤ Group${st.group && byKey[st.group] ? `: ${esc(byKey[st.group].label)}` : ""}`], ["colors", `◐ Colors${k ? ` (${k})` : ""}`],
         ["height", `↕ Row height: ${HEIGHT_NAMES[st.rowH] || "standard"}`],
         boardCols().length && !srvOn && ["mode", st.mode === "board" ? "▦ Back to the sheet" : "▥ Board (cards in lanes)"],
-        !srvOn && ["find", `⌕ Find &amp; replace <kbd>${MOD}+Shift+F</kbd>`], ["export", "⤓ Export"],
+        canFind() && ["find", `⌕ Find &amp; replace <kbd>${MOD}+Shift+F</kbd>`], ["export", "⤓ Export"],
         ["undo", `↶ Undo <kbd>${MOD}+Z</kbd>`, !undo.length], ["redo", `↷ Redo <kbd>${MOD}+Shift+Z</kbd>`, !redo.length]].filter(Boolean);
       pop(b, items.map(([t, l, off]) => `<button class="mi" data-mt="${t}" ${off ? "disabled" : ""}>${l}</button>`).join(""), p => {
         p.querySelectorAll("[data-mt]").forEach(x => x.onclick = () => { const t = x.dataset.mt; closePop(); ACT[t](b); }); });
@@ -576,7 +638,7 @@
         return;
       }
       $bulk.hidden = !n; if (!n) return;
-      const every = srvOn && n === data.length && (srv.total || 0) > data.length, all = allOn();
+      const every = srvOn && !sgOn() && n === data.length && (srv.total || 0) > data.length, all = allOn();
       // v8.26 (Workbench II batch 3, PDF p. 21): the count says its scope: the rows ticked here, or every row that matches
       $bulk.innerHTML = `<b class="sh-bn">${all ? `All ${srv.total.toLocaleString()} matching selected` : `${n.toLocaleString()} selected`}</b>${srvOn && !all && (srv.total || 0) > n ? `<span class="sh-bscope">of ${srv.total.toLocaleString()} matching</span>` : ""}
         ${every && !all ? `<button class="btn sm" data-b="allm">Select all ${srv.total.toLocaleString()} that match</button>` : ""}
@@ -681,10 +743,13 @@
       const rh = RH(), top = Math.max(0, $sc.scrollTop - HEAD), h = $sc.clientHeight || 600;
       const i0 = Math.max(0, itemAt(top) - 6), i1 = Math.min(items.length, itemAt(top + h) + 7);
       $body.style.height = bodyH + "px"; $body.style.width = totalW + "px";
-      const bx = box(), q = st.q.trim(), fb = fill && fillBox(), out = [], pk = primaryKey();
+      const bx = box(), q = st.q.trim(), fb = fill && fillBox(), out = [], pk = primaryKey(), want = [];
       for (let ii = i0; ii < i1; ii++) {
         const it = items[ii], y = iy[ii], rh = ih[ii];
-        if (it.type === "g") { out.push(`<div class="sh-grp" data-g="${esc(it.label)}" style="top:${y}px;height:${rh}px;width:${totalW}px"><span>${st.collapsed.includes(it.label)?"▸":"▾"} ${esc(it.col.label)}: ${esc(it.label)} <small>${it.n.toLocaleString()}</small></span></div>`); continue; }
+        if (it.type === "g") { const gid = it.id ?? it.label, shut = st.collapsed.includes(gid);
+          out.push(`<div class="sh-grp" data-g="${esc(gid)}" role="button" tabindex="-1" aria-expanded="${!shut}" style="top:${y}px;height:${rh}px;width:${totalW}px"><span>${shut?"▸":"▾"} ${esc(it.col.label)}: ${esc(it.label)} <small>${it.n.toLocaleString()}</small></span></div>`); continue; }
+        if (it.type === "m") { if (it.k !== null && !it.loading && !it.err) want.push(it.k);
+          out.push(`<div class="sh-gmore" ${it.k !== null ? `data-gm="${esc(it.k)}"` : ""} style="top:${y}px;height:${rh}px;width:${totalW}px"><span>${it.note ? esc(it.note) : it.err ? `Couldn't load these rows. <u>Try again</u>` : `Loading ${Math.min(it.left, PAGE).toLocaleString()} more of ${it.left.toLocaleString()}…`}</span></div>`); continue; }
         const r = it.i, row = vis[r], key = rk(row), rs = rowSel.has(key);
         const rc = [cfg.rowClass?.(row) || "", colorOf(row, { w:"row" }), rs ? "rsel" : "", drawerRow !== null && key === drawerRow ? "sh-open" : ""].join(" ");
         let cells = `<div class="sh-g" style="width:${G}px;height:${rh}px"><input type="checkbox" data-rs="${r}" ${rs?"checked":""} aria-label="Select row"><span class="sh-n">${esc(cfg.rowNumber ? cfg.rowNumber(row) : r + 1)}</span><button class="sh-x" data-x="${r}" title="Expand this row (Space)" aria-label="Expand row">⤢</button></div>`;
@@ -709,6 +774,7 @@
       header(); summary(); bulkBar(); statusBar();
       root.classList.toggle("h-medium", st.rowH === "medium"); root.classList.toggle("h-tall", st.rowH === "tall" || st.rowH === "xtall"); root.classList.toggle("h-xtall", st.rowH === "xtall");
       if (editing) placeEditor();
+      want.forEach(k => grpFetch(k));   // an open group's next rows, once its "more" line is on screen
     }
     function statusBar(){
       const bx = box(); let selTxt = "";
@@ -719,7 +785,7 @@
       } else if (sel && vc[sel.a.c] && vis[sel.a.r]) selTxt = `${esc(vc[sel.a.c].label)}${canEditCell(vc[sel.a.c], vis[sel.a.r]) ? "" : " (read-only)"}`;
       const vl = viewLabel(); if (vl !== lastLabel) { lastLabel = vl; cfg.onView?.(vl); }
       // v7.9 (Kyle, Wed 2 Dec 2026: "Maybe Total Rows - 21?"): the bar under the grid gives the row count, not the view's name again.
-      const shownN = vis.length, totalN = scoped.length, rowsTxt = srvOn ? (srv.total === null || srv.resetting ? "Loading…" : `Total rows: ${srv.total.toLocaleString()}`)
+      const shownN = vis.length, totalN = scoped.length, rowsTxt = srvOn ? (srv.total === null || srv.resetting ? "Loading…" : `Total rows: ${srv.total.toLocaleString()}${sgOn() && grp.list ? ` in ${grp.count.toLocaleString()} group${grp.count === 1 ? "" : "s"}` : ""}`)
         : shownN !== totalN ? `Rows: ${shownN.toLocaleString()} of ${totalN.toLocaleString()}` : `Total rows: ${totalN.toLocaleString()}`;
       $status.innerHTML = `<span class="sh-vname">${rowsTxt}</span>${selTxt ? `<span>${selTxt}</span>` : ""}<span class="sh-saving ${statusErr?"err":""}">${busy ? "Saving…" : esc(statusMsg)}</span>`;
     }
@@ -968,6 +1034,7 @@
       const h = t.closest(".sh-h[data-hc]"); if (h) return startHeaderDrag(e, +h.dataset.hc);
       if (t.closest(".sh-s[data-sc]")) return sumMenu(t.closest(".sh-s"), +t.closest(".sh-s").dataset.sc);
       if (t.closest("[data-fh]")) { e.preventDefault(); const bx = box(); fill = { to:{ r: bx.r1, c: bx.c1 } }; drag = "fill"; return; }
+      const gm = t.closest(".sh-gmore[data-gm]"); if (gm) { const gr = grp.rows.get(gm.dataset.gm); if (gr) gr.err = ""; grpFetch(gm.dataset.gm); return; }
       const g = t.closest(".sh-grp"); if (g) { const k = g.dataset.g; st.collapsed = st.collapsed.includes(k) ? st.collapsed.filter(x => x !== k) : [...st.collapsed, k]; compute(); paint(); save(); return; }
       if (t.closest("a,button,input,select,textarea,label")) return;   // links and the host's buttons in cells work as normal
       const c = t.closest(".sh-c[data-r]"); if (!c) return;
@@ -1183,7 +1250,7 @@
     function groupPop(b){
       pop(b, `<h4>Group rows</h4><div class="pane"><select data-g><option value="">Don't group</option>${colOpts(st.group, c => c.type !== "long")}</select>${st.group?`<div class="row"><button class="btn sm" data-all="0">Expand all</button><button class="btn sm" data-all="1">Collapse all</button></div>`:""}</div>`, p => {
         p.querySelector("[data-g]").onchange = e => { st.group = e.target.value; st.collapsed = []; full(); save(); groupPop(b); };
-        p.querySelectorAll("[data-all]").forEach(x => x.onclick = () => { st.collapsed = x.dataset.all === "1" ? [...new Set(data.map(r => text(byKey[st.group], r) || "(empty)"))] : []; compute(); paint(); save(); });
+        p.querySelectorAll("[data-all]").forEach(x => x.onclick = () => { st.collapsed = x.dataset.all === "1" ? (sgOn() ? (grp.list || []).map(g => gId(g.k)) : [...new Set(data.map(r => text(byKey[st.group], r) || "(empty)"))]) : []; compute(); paint(); save(); });
       });
     }
     // v8.26 (Workbench II batch 3, PDF p. 19 "Columns & display"): row height and colours sit at the top of Columns, one click
@@ -1238,7 +1305,7 @@
       const c = vc[i], fzd = i < fz;
       pop(b, `<h4>${esc(c.label)}</h4>
         <button class="mi" data-a="asc">Sort A → Z (1 → 9)</button><button class="mi" data-a="desc">Sort Z → A (9 → 1)</button><button class="mi" data-a="addsort">Add as a second sort</button><hr>
-        <button class="mi" data-a="filter">Filter by this column…</button>${srvOn ? "" : `<button class="mi" data-a="group">${st.group===c.key?"Stop grouping":"Group by this column"}</button>`}<button class="mi" data-a="color">Color by this column…</button><hr>
+        <button class="mi" data-a="filter">Filter by this column…</button>${!canGroup() ? "" : `<button class="mi" data-a="group">${st.group===c.key?"Stop grouping":"Group by this column"}</button>`}<button class="mi" data-a="color">Color by this column…</button><hr>
         <button class="mi" data-a="selcol">Select the whole column</button><button class="mi" data-a="wrap">${st.wrap.includes(c.key)?"✓ ":""}Wrap text</button><button class="mi" data-a="fit">Fit width to contents</button>
         <button class="mi" data-a="freeze">${fzd && i === fz-1 ? "Unfreeze columns" : "Freeze columns up to here"}</button>
         <button class="mi" data-a="left" ${i?"":"disabled"}>Move left</button><button class="mi" data-a="right" ${i<vc.length-1?"":"disabled"}>Move right</button><button class="mi" data-a="hide">Hide this column</button>
@@ -1288,6 +1355,7 @@
         }); }, { x, y });
     }
     function findPop(b){
+      if (srvOn) return srvReplace ? srvFindPop(b) : say("Find and replace isn't available on this list.");
       pop(b, `<h4>Find and replace</h4><div class="pane">
         <input type="text" data-f placeholder="Find"><input type="text" data-r placeholder="Replace with (leave empty to just find)">
         <select data-in><option value="">In every column you can change</option>${vc.filter(c => c.editable).map(c => `<option value="${esc(c.key)}">In ${esc(c.label)}</option>`).join("")}</select>
@@ -1305,6 +1373,51 @@
           if (!list.length) return msg("Nothing to replace in cells you can change.");
           const ok = await commit(list); msg(ok ? `Replaced in ${list.length} cell${list.length === 1 ? "" : "s"}. ${MOD}+Z undoes it.` : "Nothing was replaced."); };
         g("[data-f]").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); g("[data-next]").onclick(); } };
+      });
+    }
+    // v8.32 (Kyle, Tue 15 Dec 2026: "add it"): Find & replace on a server-side list (Contacts). It works in the database over every
+    // row the search and filters match, or only the ticked rows; it previews first (how many would change, which can't, a few
+    // before -> after), then one click with the count makes the change. The database applies each column's own rules and logs
+    // every change; it can't be undone with Ctrl+Z.
+    function srvFindPop(b){
+      const rc = (srvReplace.cols || []).map(k => byKey[k]).filter(Boolean), noun = srvReplace.noun || ["row", "rows"];
+      if (!rc.length) return say("Nothing on this list can be changed with Find and replace.");
+      const ticked = !allOn() && rowSel.size ? selectedRows() : null, nw = n => `${n.toLocaleString()} ${n === 1 ? noun[0] : noun[1]}`;
+      const scope = ticked ? `only the <b>${nw(ticked.length)}</b> you ticked` : `<b>every ${noun[0]}</b> that matches the search and filters${srv.total !== null ? ` (${nw(srv.total)})` : ""}`;
+      pop(b, `<h4>Find and replace</h4><div class="pane sh-fr">
+        <p class="hint" style="margin:0 0 6px">Looks in ${scope}.</p>
+        <select data-in aria-label="Which column">${rc.map(c => `<option value="${esc(c.key)}">In ${esc(c.label)}</option>`).join("")}</select>
+        <input type="text" data-f placeholder="Find" aria-label="Find"><input type="text" data-r placeholder="Replace with (leave empty to remove)" aria-label="Replace with">
+        <label class="chk"><input type="checkbox" data-case> Match upper and lower case</label><label class="chk"><input type="checkbox" data-whole> Whole cell only (for tags: a whole tag)</label>
+        <div class="row"><button class="btn sm" data-prev>Preview</button></div><div data-out aria-live="polite"></div></div>`, (p, place) => {
+        const g = s => p.querySelector(s), out = g("[data-out]");
+        const args = apply => { const spec = JSON.parse(srv.sig || "{}");
+          return { q: spec.q || "", filters: spec.filters || [], conj: spec.conj || "and", ids: ticked ? ticked.map(rk) : null, key: g("[data-in]").value,
+            find: g("[data-f]").value, repl: g("[data-r]").value, matchCase: g("[data-case]").checked, whole: g("[data-whole]").checked, apply }; };
+        const reset = () => { out.innerHTML = ""; place(); };
+        p.querySelectorAll("[data-in],[data-f],[data-r],[data-case],[data-whole]").forEach(x => x.addEventListener(x.type === "checkbox" || x.tagName === "SELECT" ? "change" : "input", reset));
+        const preview = async () => {
+          if (!g("[data-f]").value) { out.innerHTML = `<p class="hint">Type something to find.</p>`; place(); return g("[data-f]").focus(); }
+          out.innerHTML = `<p class="hint">Counting…</p>`; place();
+          let r; try { r = await srvReplace.run(args(false)); } catch (e) { out.innerHTML = `<p class="hint" style="color:var(--bad)">${esc(e.message || e)}</p>`; place(); return; }
+          const n = r.matches || 0, cant = r.cant || 0, lim = r.limit || 1000, col = byKey[g("[data-in]").value];
+          if (!n) { out.innerHTML = `<p class="hint">Nothing to change: no ${esc(col.label.toLowerCase())} matches.</p>`; place(); return; }
+          out.innerHTML = `<p style="margin:8px 0 4px"><b>${nw(n)}</b> would change.${cant ? ` <span style="color:var(--bad)">${nw(cant)} can't (${col.key === "name" ? "a name can't be empty" : "the owner must be someone on the team"}) and will be listed as failed.</span>` : ""}</p>
+            <table class="sh-frx"><thead><tr><th>${esc(col.label)} now</th><th>After</th></tr></thead><tbody>${(r.examples || []).map(x => `<tr${x.ok ? "" : ' class="bad"'}><td>${esc(x.before || "(empty)")}</td><td>${esc(x.after || "(empty)")}${x.ok ? "" : " ✕"}</td></tr>`).join("")}</tbody></table>
+            ${n > lim ? `<p class="hint">That's more than ${lim.toLocaleString()} at once. Narrow it down with a filter, a search or ticked rows.</p>`
+              : `<div class="row"><button class="btn sm primary" data-go>Replace in ${nw(n)}</button></div><p class="hint">This can't be undone with ${MOD}+Z. Each change is kept in the ${esc(noun[0])}'s history.</p>`}`;
+          place();
+          g("[data-go]")?.addEventListener("click", async e => { const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Replacing…";
+            let a; try { a = await srvReplace.run(args(true)); } catch (er) { out.innerHTML = `<p class="hint" style="color:var(--bad)">Nothing was replaced: ${esc(er.message || er)}</p>`; place(); return; }
+            const fails = a.errors || [];
+            out.innerHTML = `<p style="margin:8px 0 4px"><b>Replaced in ${nw(a.changed || 0)}.</b>${a.failed ? ` <span style="color:var(--bad)">${nw(a.failed)} failed:</span>` : ""}</p>
+              ${fails.length ? `<ul class="hint" style="margin:0 0 6px;padding-left:18px">${fails.map(f => `<li>${esc(f.name || "")}: ${esc(f.error || "")}</li>`).join("")}${a.failed > fails.length ? `<li>and ${(a.failed - fails.length).toLocaleString()} more</li>` : ""}</ul>` : ""}`;
+            place(); say(`Replaced in ${nw(a.changed || 0)}${a.failed ? `; ${a.failed} failed` : ""}.`);
+            srv.sig = null; grp.sig = null; full(); });
+        };
+        g("[data-prev]").onclick = preview;
+        g("[data-f]").onkeydown = g("[data-r]").onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); preview(); } else if (e.key === "Escape") closePop(); };
+        setTimeout(() => g("[data-f]").focus(), 0);
       });
     }
     function exportPop(b, onlySel){
@@ -1492,7 +1605,7 @@
       visibleRows: () => vis.slice(), getState: snap, setState: s => { apply(s); save(); },
       addFilter(f){ st.filters = st.filters.filter(x => x.key !== f.key); st.filters.push(f); full(); save(); },
       setFilters(list){ st.filters = clone(list); full(); save(); },
-      refresh: () => full(), fit, reload(){ if (srvOn) { srv.sig = null; full(); } }, total: () => srvOn ? srv.total : vis.length, viewLabel, focus: () => $sc.focus(), status(m){ statusMsg = m; statusErr = false; statusBar(); },
+      refresh: () => full(), fit, reload(){ if (srvOn) { srv.sig = null; grp.sig = null; full(); } }, total: () => srvOn ? srv.total : vis.length, viewLabel, focus: () => $sc.focus(), status(m){ statusMsg = m; statusErr = false; statusBar(); },
       clearChanges(){ chg = {}; paint(); }, edit: (list, o) => commit(list, o), changes: () => ({ ...chg }), openRow: row => openDrawer(row), redrawDrawer: () => openDrawer.redraw?.(),
       currentView: () => views.find(v => v.id === viewId) || null,
       // v7.18: where the cursor is, and put it on a row
