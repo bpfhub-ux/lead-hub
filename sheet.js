@@ -316,7 +316,7 @@
         <button class="sh-tb ${n?"on":""}" data-t="filter" title="Filter rows">⏷ <span class="lbl">Filter</span>${n?` (${n})`:""}</button>
         <button class="sh-tb ${s?"on":""}" data-t="sort" title="Sort rows">⇅ <span class="lbl">Sort</span>${s?` (${s})`:""}</button>
         <button class="sh-tb ${h?"on":""}" data-t="fields" title="Show, hide and reorder columns${h?` (${h} hidden)`:""}">☰ <span class="lbl">Columns</span></button>
-        ${cfg.views ? `<button class="sh-tb sh-vbtn ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
+        ${cfg.views && !cfg.viewTabs ? `<button class="sh-tb sh-vbtn ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
         <button class="sh-tb ${st.group || k || st.mode === "board" ? "on" : ""}" data-t="more" title="More: group, colors, row height, board, find and replace, download, undo, shortcuts" aria-haspopup="menu" aria-label="More tools">…</button><span class="sh-host"></span>`;
       } else
       $bar.innerHTML = `<input class="sh-search" type="search" placeholder="Search this sheet" value="${esc(st.q)}" aria-label="Search this sheet">
@@ -427,21 +427,85 @@
     // View tabs (v6.21, Phase 2): a row of saved views above the grid. The first tab is the sheet's own layout (allLabel); then
     // the team's stage views (seed_key, in their set order), then every other view this person can see. "+ view" saves the
     // current filters and layout as a new view, shared with the team unless unticked.
+    // v8.18 (Kyle, Tue 15 Dec 2026: "is the views thing the most sensible ux?" then "Implement fables, suggestions"; migration 0412):
+    // HubSpot's pattern. One row that never wraps: the sheet's own layout, then this person's tabs (team views marked default_tab,
+    // their own views, and any they starred; their order, dragged), then "All views ▾" (every view, searchable, under group
+    // headings, a star to make it a tab) and "+ view". Each tab has a ⋯ menu (also right-click): Rename, Save changes, Duplicate,
+    // Share, Remove from my tabs, Pin to the sidebar, Delete. Team views: only admins rename, change or delete them.
+    const isTab = v => v.tab_shown ?? (v.default_tab || (v.mine && !v.seed_key));
+    const canManage = v => cfg.views.canManage ? cfg.views.canManage(v) : v.mine;
+    const tabList = () => views.filter(isTab).sort((a, b) => (a.tab_pos ?? 1e9) - (b.tab_pos ?? 1e9) || (a.seed_key ? 0 : 1) - (b.seed_key ? 0 : 1) || (a.position ?? 999) - (b.position ?? 999) || a.name.localeCompare(b.name));
+    const vTip = v => `${v.name}${v.seed_key ? " (team view)" : v.shared ? " (shared" + (v.mine ? "" : " by " + (v.ownerName || "a teammate")) + ")" : " (only you)"}`;
     function vtabs(){
       if (!cfg.viewTabs || !cfg.views) return;
-      $vt.hidden = false;
-      const list = [...views].sort((a, b) => (a.seed_key ? 0 : 1) - (b.seed_key ? 0 : 1) || (a.position ?? 999) - (b.position ?? 999) || a.name.localeCompare(b.name));
+      $vt.hidden = false; $vt.classList.add("one");
+      const tabs = tabList(), cur = views.find(v => v.id === viewId), extra = cur && !tabs.includes(cur) ? cur : null;
+      const tab = (v, tmp) => `<span class="sh-vtw${v.id === viewId ? " on" : ""}${tmp ? " tmp" : ""}" ${tmp ? "" : 'draggable="true"'} data-vw="${esc(v.id)}"><button class="sh-vt" role="tab" data-vt="${esc(v.id)}" aria-selected="${v.id === viewId}" title="${esc(vTip(v))}${tmp ? " · not one of your tabs" : ""}">${esc(v.name)}</button>${v.id === viewId ? `<button class="sh-vm" data-vm="${esc(v.id)}" title="View options" aria-label="Options for ${esc(v.name)}">⋯</button>` : ""}</span>`;
       $vt.innerHTML = [`<button class="sh-vt" role="tab" data-vt="" aria-selected="${!viewId}">${esc(cfg.allLabel || "Default")}</button>`,
-        ...list.map(v => `<button class="sh-vt" role="tab" data-vt="${esc(v.id)}" aria-selected="${v.id === viewId}" title="${esc(v.name)}${v.shared ? (v.seed_key ? " (team view)" : " (shared" + (v.mine ? "" : " by " + esc(v.ownerName || "a teammate")) + ")") : " (only you)"}">${esc(v.name)}</button>`),
+        ...tabs.map(v => tab(v)), extra ? tab(extra, true) : "",
+        `<button class="sh-vt more" data-vall title="Every saved view: search, open, or star one to make it a tab">All views (${views.length}) ▾</button>`,
         `<button class="sh-vt add" data-vadd title="Save the current filters and columns as a new view">+ view</button>`].join("");
       $vt.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => useView(b.dataset.vt));
+      $vt.querySelectorAll("[data-vm]").forEach(b => b.onclick = e => { e.stopPropagation(); viewMenu(views.find(v => v.id === b.dataset.vm), b); });
+      $vt.querySelectorAll("[data-vw]").forEach(w => w.oncontextmenu = e => { const v = views.find(x => x.id === w.dataset.vw); if (!v) return; e.preventDefault(); viewMenu(v, null, { x: e.clientX, y: e.clientY }); });
+      // drag a tab sideways to reorder (saved per person)
+      let dragId = null;
+      $vt.querySelectorAll('[data-vw][draggable="true"]').forEach(w => {
+        w.ondragstart = e => { dragId = w.dataset.vw; e.dataTransfer.effectAllowed = "move"; try { e.dataTransfer.setData("text/plain", dragId); } catch {} w.classList.add("drag"); };
+        w.ondragend = () => { dragId = null; w.classList.remove("drag"); $vt.querySelectorAll(".dropl,.dropr").forEach(x => x.classList.remove("dropl", "dropr")); };
+        w.ondragover = e => { if (!dragId || dragId === w.dataset.vw) return; e.preventDefault(); const r = w.getBoundingClientRect(), right = e.clientX > r.left + r.width / 2;
+          $vt.querySelectorAll(".dropl,.dropr").forEach(x => x.classList.remove("dropl", "dropr")); w.classList.add(right ? "dropr" : "dropl"); };
+        w.ondrop = async e => { e.preventDefault(); if (!dragId || dragId === w.dataset.vw) return; const right = w.classList.contains("dropr");
+          const ids = tabList().map(v => v.id).filter(id => id !== dragId), at = ids.indexOf(w.dataset.vw) + (right ? 1 : 0); ids.splice(at, 0, dragId);
+          try { await cfg.views.order(ids); await loadViews(); say("Tab order saved."); } catch (err) { say("Couldn't save the order: " + err.message); } };
+      });
+      $vt.querySelector("[data-vall]").onclick = e => allViewsPop(e.currentTarget);
       $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to qualify"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
         let busy = false;   // v8.09 (Fable test F6): a double-click made two views
         const go = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
           if (busy) return; busy = true; const btn = p.querySelector('[data-a="new"]'); btn.disabled = true;
-          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: viewSnap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view.`); } catch (err) { busy = false; btn.disabled = false; say("Couldn't save the view: " + err.message); } };
+          try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: viewSnap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view. It's one of your tabs.`); } catch (err) { busy = false; btn.disabled = false; say("Couldn't save the view: " + err.message); } };
         p.querySelector('[data-a="new"]').onclick = go; p.querySelector("[data-n]").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } }; setTimeout(() => p.querySelector("[data-n]").focus(), 0); });
-      $vt.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+      $vt.querySelector(".sh-vtw.on, .sh-vt[aria-selected=\"true\"]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    function allViewsPop(b){
+      const groupOf = v => v.seed_key || v.shared && !v.mine ? (v.grp || (v.seed_key ? "Team views" : "Shared by teammates")) : v.grp || "My views";
+      const order = g => g === "My views" ? 2 : g === "Shared by teammates" ? 1 : 0;
+      pop(b, `<h4>All views</h4><div class="pane"><input type="search" data-q placeholder="Find a view"></div><div data-list class="sh-vlist"></div>
+        <p class="hint" style="margin:6px 4px 0">★ makes a view one of your tabs. Click a name to open it.</p>`, (p, place) => {
+        const draw = () => { const q = p.querySelector("[data-q]").value.trim().toLowerCase(), hit = views.filter(v => !q || v.name.toLowerCase().includes(q) || (v.grp || "").toLowerCase().includes(q));
+          const groups = [...new Set(hit.map(groupOf))].sort((a, c) => order(a) - order(c) || a.localeCompare(c));
+          p.querySelector("[data-list]").innerHTML = groups.map(g => `<div class="sh-vgh">${esc(g)}</div>${hit.filter(v => groupOf(v) === g).sort((a, c) => (a.position ?? 999) - (c.position ?? 999) || a.name.localeCompare(c.name)).map(v =>
+            `<div class="sh-vrow"><button class="sh-star${isTab(v) ? " on" : ""}" data-star="${esc(v.id)}" title="${isTab(v) ? "Remove from my tabs" : "Make it one of my tabs"}" aria-pressed="${isTab(v)}">${isTab(v) ? "★" : "☆"}</button><button class="mi" data-open="${esc(v.id)}">${v.id === viewId ? "✓ " : ""}${esc(v.name)}${v.seed_key ? ' <span class="hint">team</span>' : v.shared && !v.mine ? ` <span class="hint">by ${esc(v.ownerName || "a teammate")}</span>` : v.shared ? ' <span class="hint">shared</span>' : ""}</button></div>`).join("")}`).join("") || `<p class="muted" style="margin:6px 4px">No view matches.</p>`;
+          p.querySelectorAll("[data-open]").forEach(x => x.onclick = () => { closePop(); useView(x.dataset.open); });
+          p.querySelectorAll("[data-star]").forEach(x => x.onclick = async () => { const v = views.find(y => y.id === x.dataset.star), on = !isTab(v);
+            try { await cfg.views.tab(v.id, on); await loadViews(); draw(); place(); say(on ? `"${v.name}" is one of your tabs now.` : `Removed "${v.name}" from your tabs. It stays here in All views.`); } catch (err) { say("Couldn't change it: " + err.message); } }); };
+        p.querySelector("[data-q]").oninput = () => { draw(); place(); }; draw(); });
+    }
+    function viewMenu(v, b, at){
+      if (!v) return; const can = canManage(v), team = !!v.seed_key;
+      pop(b, `<h4>${esc(v.name)}${team ? ' <span class="hint">team view</span>' : ""}</h4>
+        ${can ? `<button class="mi" data-a="rename">Rename…</button>${v.id === viewId ? `<button class="mi" data-a="update">Save changes to this view</button>` : ""}` : ""}
+        <button class="mi" data-a="dup">Duplicate as my own view</button>
+        ${can && !team ? `<button class="mi" data-a="share">${v.shared ? "Stop sharing it with the team" : "Share it with the team"}</button>` : ""}
+        <button class="mi" data-a="tab">${isTab(v) ? "Remove from my tabs" : "Add to my tabs"}</button>
+        ${cfg.views.pin ? `<button class="mi" data-a="pin">${cfg.views.isPinned(v.id) ? "Unpin from the sidebar" : "Pin to the sidebar"}</button>` : ""}
+        ${can ? `<hr><button class="mi danger" data-a="del">Delete${team ? " for everyone" : ""}…</button>` : team ? `<p class="hint" style="margin:6px 4px 0">Only an admin can rename, change or delete a team view.</p>` : ""}`, p => {
+        const act = (a, fn) => p.querySelector(`[data-a="${a}"]`)?.addEventListener("click", fn);
+        act("rename", e => { e.target.outerHTML = `<div class="pane"><input type="text" data-n value="${esc(v.name)}"><button class="btn sm primary" data-ok>Rename</button></div>`;
+          const inp = p.querySelector("[data-n]"); inp.focus(); inp.select();
+          const go = async () => { const name = inp.value.trim(); if (!name || name === v.name) return closePop();
+            try { await cfg.views.save({ ...v, name }); closePop(); await loadViews(); say(`Renamed to "${name}".`); } catch (err) { say("Couldn't rename it: " + err.message); } };
+          p.querySelector("[data-ok]").onclick = go; inp.onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } }; });
+        act("update", async () => { try { await cfg.views.save({ ...v, state: viewSnap() }); closePop(); await loadViews(); say(`Saved "${v.name}".`); } catch (err) { say("Couldn't save: " + err.message); } });
+        act("dup", async () => { try { const n = await cfg.views.save({ name: ("Copy of " + v.name).slice(0, 80), shared: false, state: v.id === viewId ? viewSnap() : v.state }); closePop(); viewId = n.id; await loadViews(); apply(views.find(x => x.id === n.id)?.state || {}); save(); say(`Made "${"Copy of " + v.name}", only you can see it.`); } catch (err) { say("Couldn't duplicate it: " + err.message); } });
+        act("share", async () => { try { await cfg.views.save({ ...v, shared: !v.shared }); closePop(); await loadViews(); say(v.shared ? "Only you can see it now." : "The team can see it now."); } catch (err) { say("Couldn't change it: " + err.message); } });
+        act("tab", async () => { const on = !isTab(v); try { await cfg.views.tab(v.id, on); closePop(); if (!on && v.id === viewId) useView(""); await loadViews(); say(on ? `"${v.name}" is one of your tabs now.` : `Removed "${v.name}" from your tabs. It's still in All views.`); } catch (err) { say("Couldn't change it: " + err.message); } });
+        act("pin", async () => { const on = !cfg.views.isPinned(v.id); try { await cfg.views.pin(v.id, on); closePop(); say(on ? `Pinned "${v.name}" to the sidebar.` : `Unpinned "${v.name}".`); } catch (err) { say("Couldn't change the pin: " + err.message); } });
+        act("del", e => { e.target.outerHTML = `<div class="pane"><p>Delete the "${esc(v.name)}" view${team ? " for the whole team" : v.shared ? " (the team uses it too)" : ""}? This can't be undone. No data is touched.${team ? " To hide it just for you, use Remove from my tabs instead." : ""}</p><div class="row"><button class="btn sm" data-yes style="color:var(--bad)">Delete the view</button><button class="btn sm" data-no>Keep it</button></div></div>`;
+          p.querySelector("[data-no]").onclick = closePop;
+          p.querySelector("[data-yes]").onclick = async () => { try { await cfg.views.remove(v.id); closePop(); if (v.id === viewId) { viewId = ""; apply({}); } await loadViews(); save(); say("Deleted the view."); } catch (err) { say("Couldn't delete it: " + err.message); } }; });
+      }, at);
     }
     // Switching views keeps the person's own layout for the first tab: it's put aside when they pick a view and comes back after.
     let defSt = null;
