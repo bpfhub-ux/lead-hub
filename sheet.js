@@ -694,9 +694,8 @@
     }
     // The name of what's showing (v6.17): the saved view's name, or a short description of the filters and search.
     let lastLabel = null;
-    function describeView(){
-      const cur = views.find(v => v.id === viewId);
-      const one = f => { const c = byKey[f.key], L = c.label, vals = Array.isArray(f.value) ? f.value.map(v => v === "" ? "(empty)" : String(label(c, v) ?? v)) : [];
+    // v8.20 (Workbench II batch 1): one filter in words ("Owner: Kyle"), also used by the kept-filter chips
+    const filterText = f => { const c = byKey[f.key], L = c.label, vals = Array.isArray(f.value) ? f.value.map(v => v === "" ? "(empty)" : String(label(c, v) ?? v)) : [];
         switch (f.op) {
           case "any": return c.bare ? vals.join(" or ") : `${L}: ${vals.join(" or ")}`;
           case "none": return `${L}: not ${vals.join(" or ")}`;
@@ -705,6 +704,8 @@
         }
         const opl = ((OPS[opKindC(c)] || []).find(o => o[0] === f.op) || [, f.op])[1];
         return `${L} ${opl.replace(" … ", ` ${f.value} `)}${/…/.test(opl) ? "" : " " + f.value}`; };
+    function describeView(){
+      const cur = views.find(v => v.id === viewId), one = filterText;
       const fl = st.filters.filter(ready), q = st.q.trim();
       let s = cur ? cur.name : fl.map(one).join(st.conj === "or" ? " or " : " · ");
       if (q) s = (s ? s + " · " : "") + `“${q}”`;
@@ -1430,11 +1431,18 @@
     setColumns(cfg.columns);
     if (cfg.remember) { try { const s = JSON.parse(localStorage.getItem(LS) || "null"); if (s) { viewId = s.viewId || ""; st = { ...baseState(), ...s.st, q:"" }; if (cfg.freshFilters) { const b = baseState(); if (s.viewId && s.def) st = { ...baseState(), ...s.def, q:"" }; viewId = ""; st.filters = b.filters; st.conj = b.conj; st.group = b.group; st.collapsed = []; } newCols({ order: st.order }); setColumns(cfg.columns); } } catch {} }
     // v8.04 (Opus test C9): filters remembered from the last visit are said above the rows, with Clear
+    // v8.20 (Workbench II batch 1): as quiet chips, one per kept filter with its value and a × to drop just that one, and
+    // "Show all" (the old Clear filters: back to the sheet's own base filters, which always stay)
     $rem = document.createElement("div"); $rem.className = "sh-rem"; $rem.hidden = true; $bar.after($rem);
     remF = st.filters.length && JSON.stringify(st.filters) !== JSON.stringify(baseState().filters) ? JSON.stringify(st.filters) : null;
     function remNote(){ if (remF && JSON.stringify(st.filters) !== remF) remF = null;
       $rem.hidden = !remF; if (!remF) return;
-      $rem.innerHTML = `Filters kept from your last visit: <b>${esc(st.filters.map(f => byKey[f.key]?.label || f.key).join(", "))}</b> <button class="btn sm" type="button" data-remclear>Clear filters</button>`;
+      const base = baseState().filters.map(f => JSON.stringify(f)), kept = st.filters.map((f, i) => [f, i]).filter(([f]) => !base.includes(JSON.stringify(f)));
+      if (!kept.length) { $rem.hidden = true; return; }
+      const txt = f => { try { return byKey[f.key] ? (ready(f) ? filterText(f) : byKey[f.key].label) : f.key; } catch { return byKey[f.key]?.label || f.key; } };
+      $rem.innerHTML = `<span class="sh-remh">Kept from your last visit:</span>${kept.map(([f, i]) => `<span class="sh-chip" title="${esc(txt(f))}"><span class="sh-chipt">${esc(txt(f))}</span><button type="button" data-remx="${i}" aria-label="Remove the filter ${esc(txt(f))}" title="Remove this filter">×</button></span>`).join("")}<button class="sh-remall" type="button" data-remclear title="Clear the kept filters and show every row">Show all</button>`;
+      $rem.querySelectorAll("[data-remx]").forEach(b => b.onclick = () => { st.filters.splice(+b.dataset.remx, 1);
+        remF = JSON.stringify(st.filters) !== JSON.stringify(baseState().filters) ? JSON.stringify(st.filters) : null; full(); save(); remNote(); });
       $rem.querySelector("[data-remclear]").onclick = () => { st.filters = clone(baseState().filters); remF = null; full(); save(); remNote(); }; }
     data = cfg.rows || []; measureAuto(); full(); loadViews(); remNote();
     return {

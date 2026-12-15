@@ -76,7 +76,7 @@
     const title = L?.name || CP?.title || "Record";
 
     // Header
-    const crumbs = kind === "lead" ? B.crumbs([["Leads team"], ["Leads", "#crm"], [title]]) : B.crumbs([["Records"], ["Contacts", "#contacts"], [title]]);
+    const crumbs = kind === "lead" ? B.crumbs([["Growth"], ["Leads", "#crm"], [title]]) : B.crumbs([["Records"], ["Contacts", "#contacts"], [title]]);
     const pills = [CP ? B.ctPill(CP.stage) : "",
       L?.status ? pill(B.statusLabel(L.status), "rst " + HubPill.cls("status", L.status), "Lead status: " + B.statusDesc(L.status) + (L.status_changed_at ? ` (since ${B.fmtET(L.status_changed_at)})` : "")) : "",
       L ? pill("Gatekeeper: " + (L.gate || "—"), "g-" + (L.gate || ""), B.gateTip(L) || "Set by the Gatekeeper") : "",
