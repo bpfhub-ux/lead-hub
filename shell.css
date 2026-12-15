@@ -64,6 +64,11 @@
 /* ---------- notification inbox (the bell) ---------- */
 .hbell .dot{position:absolute;top:3px;right:2px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:var(--bad);color:#fff;font:700 10.5px/17px var(--body);text-align:center;border:2px solid var(--panel)}
 .hbell .dot[hidden]{display:none}
+/* v8.27 (Workbench II batch 4): "Alerts · n" beside the bell; the count lives in the words, the red dot only where the words hide */
+.hbtn.hbell{width:auto;padding:0 10px 0 8px;gap:6px;grid-auto-flow:column}.hbell .hal{font:500 13.5px/1 var(--body);color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+.hbell.has .hal{font-weight:600}
+@media (min-width:761px){.hbell .dot{display:none}}
+@media (max-width:760px){.hbtn.hbell{width:var(--ctl-h);padding:0}.hbell .hal{display:none}}
 .npanel{position:absolute;right:0;top:calc(100% + 6px);z-index:85;width:min(420px,calc(100vw - 24px));max-height:min(78vh,640px);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 36px rgba(0,0,0,.2)}
 .npanel[hidden]{display:none}
 .npanel header{display:flex;align-items:center;gap:8px;padding:12px 14px 0}

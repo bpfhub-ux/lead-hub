@@ -12,7 +12,8 @@
   const n = v => Number(v || 0);
   const pl = (k, w, many) => `${k} ${k === 1 ? w : (many || w + "s")}`;
 
-  function weekHtml(){ return `<section class="panel hw" id="myWeek" aria-label="My week"><header><h3>My week</h3><span class="muted hwr" data-hwr></span></header><div class="hwt" data-hwt><p class="muted" style="margin:0">Loading…</p></div></section>`; }
+  // v8.27 (Workbench II batch 4, handoff p01): one strip of six numbers; the week's dates sit under the page title ([data-hwr] there)
+  function weekHtml(){ return `<section class="panel hw" id="myWeek" aria-label="My week: your own numbers for this week"><div class="hwt" data-hwt><p class="muted" style="margin:0">Loading…</p></div></section>`; }
 
   // One tile: label, the big number (a link), a small line, and "n of target" with a meter when the person has a weekly target.
   // tgt: [count, target, what] when the meter measures something other than the big number (e.g. Qualified under Leads moved on)
@@ -28,16 +29,17 @@
     if (at && location.hash !== at) return;
     if (error || !w) { el.innerHTML = `<p class="late" style="margin:0">Couldn't load your week${error ? ": " + esc(error.message) : ""}.</p>`; return; }
     const T = w.targets || {}, me = B.S.me?.id || "", mon = w.week_start;
-    const range = host.querySelector("[data-hwr]"); if (range && mon) range.textContent = `${B.fmtDate(mon)} – ${B.fmtDate(w.week_end)} · yours`;
+    const range = host.querySelector("[data-hwr]"); if (range && mon) range.textContent = `${B.fmtDate(mon)} – ${B.fmtDate(w.week_end)} · My week`;
     const t = k => (T[k] == null ? null : Number(T[k]));
     const sent = new URLSearchParams({ f: "sent", from: mon || "", who: me });
     el.innerHTML = [
-      tile("Tasks due", n(w.tasks_due), "#tasks?v=mine", n(w.tasks_overdue) ? `<span class="late">${n(w.tasks_overdue)} overdue</span>` : "none overdue", null, "Your open tasks due from today to Sunday, and any overdue"),
-      tile("Tasks done", n(w.tasks_done), "#tasks?v=done", "this week", null, "Tasks you completed this week"),
+      // v8.27: labels per the redesign; "Due this week" (not "Due today"): my_week counts open tasks due from today to Sunday
+      tile("Due this week", n(w.tasks_due), "#tasks?v=mine", n(w.tasks_overdue) ? `<span class="late">${n(w.tasks_overdue)} overdue</span>` : "none overdue", null, "Your open tasks due from today to Sunday, and any overdue"),
+      tile("Completed", n(w.tasks_done), "#tasks?v=done", "tasks this week", null, "Tasks you completed this week"),
       tile("Consults", n(w.consults), "#consults?v=up", `${n(w.consults_booked)} booked · ${n(w.consults_held)} held`, t("consults_booked") != null ? [n(w.consults_booked), t("consults_booked"), "booked"] : t("consults_held") != null ? [n(w.consults_held), t("consults_held"), "held"] : null, "Consults you take this week (canceled and practice calls left out)"),
-      tile("Replies waiting", n(w.replies_waiting), "#conversations", n(w.replies_waiting) ? "on your leads" : "all answered", null, "Real replies not yet answered on leads or conversations you own"),
-      tile("Leads moved on", n(w.leads_moved), `#reports/weekly?owner=me&range=this_week`, `${n(w.qualified)} to Qualified`, t("qualified") != null ? [n(w.qualified), t("qualified"), "Qualified"] : null, "Leads whose status you changed this week"),
-      tile("Emails sent", n(w.emails_sent), "#emails?" + sent, "by you", t("emails_sent"), "Emails you sent this week"),
+      tile("Replies", n(w.replies_waiting), "#conversations", n(w.replies_waiting) ? "waiting on your leads" : "all answered", null, "Real replies not yet answered on leads or conversations you own"),
+      tile("Leads moved", n(w.leads_moved), `#reports/weekly?owner=me&range=this_week`, `${n(w.qualified)} qualified`, t("qualified") != null ? [n(w.qualified), t("qualified"), "Qualified"] : null, "Leads whose status you changed this week"),
+      tile("Emails sent", n(w.emails_sent), "#emails?" + sent, "by you this week", t("emails_sent"), "Emails you sent this week"),
       ...(n(w.won) || t("won") != null ? [tile("Won", n(w.won), "#pipeline", "opportunities you own", t("won"), "Opportunities you own won this week (counted, never valued)")] : [])
     ].join("");
   }

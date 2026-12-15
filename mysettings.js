@@ -74,6 +74,7 @@
       S.homeTeam = t; B.toast(`Home is now the ${t === "Admin" ? "Admin" : "Leads team"} version.`); B.route(); });
     main.querySelectorAll("[data-ms-who]").forEach(a => a.onclick = e => { e.preventDefault(); try { localStorage.setItem("bpf-today-who", a.dataset.msWho); } catch {} B.toast(`Home opens on ${a.dataset.msWho === "mine" ? "Mine" : "Everyone"}.`); view(); });
     main.querySelectorAll("#themePick [data-theme]").forEach(b => b.onclick = () => B.setTheme(b.dataset.theme));
+    window.hubSettingsFind?.(main, ".ms-row", "section.panel");   // v8.27 "Find a setting" (index.html settingsFind)
   }
 
   window.HubMySettings = { init(b){ B = b; }, view };

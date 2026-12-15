@@ -1,8 +1,10 @@
 /* BPF Hub Home additions (v7.99; home.js): My week, Recently opened, To do by kind. Colours come from index.html's tokens. */
-.hw header{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.hw .hwr{font-size:13.5px}
-.hwt{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:6px}
-.hwc{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:var(--panel);min-width:0}
-.hwc:hover{border-color:var(--accent)}.hwc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* v8.27 (Workbench II batch 4, handoff p01): the week strip is one panel, six numbers split by fine rules */
+.hw{padding:14px 6px}
+.hwt{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:0}
+.hwc{display:flex;flex-direction:column;gap:2px;padding:4px 18px;border-left:1px solid var(--line);text-decoration:none;color:inherit;min-width:0;border-radius:6px}
+.hwc:first-child{border-left-color:transparent}
+.hwc:hover{background:var(--hover)}.hwc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .hwl{font:500 13px/1.2 var(--body);color:var(--muted)}
 .hwb{font-size:26px;line-height:1.15;font-weight:600;letter-spacing:-.02em}.hwc small{font-size:12.5px;line-height:1.35}
 .hrl{list-style:none;margin:0;padding:0}.hrl li{border-bottom:1px solid var(--line)}.hrl li:last-child{border-bottom:0}
@@ -13,7 +15,19 @@
 .hk{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 8px}
 .hk a{font-size:13.5px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--ink);white-space:nowrap}
 .hk a:hover{border-color:var(--accent)}.hk a.clear{color:var(--ok);border-color:var(--ok-soft);background:var(--ok-soft)}
-@media (max-width:640px){.hwt{grid-template-columns:repeat(2,minmax(0,1fr))}.hwb{font-size:22px}}
+@media (max-width:640px){.hwt{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}.hwb{font-size:22px}.hwc:nth-child(odd){border-left-color:transparent}}
+/* v8.27 Home layout: the week's dates and who's out under the title; tasks beside the day's consults and the team queues */
+.hm4 .hsub{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin-top:-6px;font-size:13px}
+.hm4 .hsub .hwr{color:var(--muted);font-weight:600;letter-spacing:.02em}.hm4 #outToday a{font-weight:600;color:var(--ink);text-decoration:none}.hm4 #outToday a:hover{color:var(--accent);text-decoration:underline}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,350px);gap:14px;align-items:start}
+.hcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+@media (max-width:1100px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.hq .hqr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);text-decoration:none;color:inherit}
+.hq .hqr>span:first-child{display:flex;flex-direction:column;min-width:0}.hq .hqr small{font-size:12.5px}
+.hq .hqr:hover b{color:var(--accent)}.hq .hqr:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.hqn{flex:none;border:1px solid var(--line);border-radius:7px;padding:4px 10px;font-weight:600;font-variant-numeric:tabular-nums}.hqn.zero{color:var(--muted);font-weight:500}
+.hq .hqr:hover .hqn{border-color:var(--accent);color:var(--accent)}
+.hq .hqm{margin:8px 0 0;font-size:13.5px;line-height:1.7}
 /* Settings › My settings (v7.99; mysettings.js): title, one plain line, the control on the right (Attio's personal page) */
 .ms .ms-p{margin:0 0 6px;font-size:14px}
 .ms-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 2px;border-bottom:1px solid var(--line)}.ms-row:last-of-type{border-bottom:0}
@@ -29,3 +43,8 @@
 .ms-theme .thb{border:0;border-right:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:14px;padding:7px 12px;cursor:pointer}.ms-theme .thb:last-child{border-right:0}
 .ms-theme .thb:hover{background:var(--zebra)}.ms-theme .thb[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
 @media (max-width:640px){.ms-row{flex-wrap:wrap}.ms-c{flex:1 1 100%}}
+/* v8.27 Settings › "Find a setting" (index.html settingsFind) */
+.setfind{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.setfind input{width:min(340px,100%);height:var(--ctl-h);border:1px solid var(--line);border-radius:var(--ctl-r);padding:0 11px;background:var(--panel);color:var(--ink);font:inherit;font-size:14px}
+.setfind input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}.setfind span{font-size:13px}
+.sf-off{display:none!important}

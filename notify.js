@@ -50,8 +50,11 @@
     const dot = document.querySelector("#hBellBtn .dot"), btn = document.getElementById("hBellBtn"); if (!dot || !btn) return;
     const n = shown(N.rows).filter(isNew).length;
     dot.textContent = n > 99 ? "99+" : String(n); dot.hidden = !n;
-    btn.setAttribute("aria-label", n ? `Inbox, ${n} new` : "Inbox");
-    btn.title = n ? `Inbox: ${n} new` : "Inbox";
+    // v8.27 (Workbench II batch 4): the bell says "Alerts · n" beside it (the red count stays on narrow screens, where the words hide)
+    const lb = btn.querySelector(".hal"); if (lb) lb.textContent = n ? `Alerts · ${n > 99 ? "99+" : n}` : "Alerts";
+    btn.classList.toggle("has", !!n);
+    btn.setAttribute("aria-label", n ? `Alerts, ${n} new` : "Alerts");
+    btn.title = n ? `Alerts: ${n} new` : "Alerts";
   }
   function paintPanel(){
     const p = document.getElementById("nPanel"); if (!p || p.hidden) return;
@@ -90,9 +93,9 @@
   function mount(bridge){
     H = bridge;
     const host = document.getElementById("hBell"); if (!host || !H.S.me) return;
-    host.innerHTML = `<button class="hbtn hbell" id="hBellBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="nPanel" aria-label="Inbox" title="Inbox">${icon("bell")}<span class="dot" hidden></span></button>
-      <div class="npanel" id="nPanel" role="dialog" aria-label="Inbox" hidden>
-        <header><h3>Inbox</h3><button type="button" class="hbtn" data-nall title="Mark all in this tab read" aria-label="Mark all in this tab read">${icon("checkall")}</button></header>
+    host.innerHTML = `<button class="hbtn hbell" id="hBellBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="nPanel" aria-label="Alerts" title="Alerts">${icon("bell")}<span class="hal">Alerts</span><span class="dot" hidden></span></button>
+      <div class="npanel" id="nPanel" role="dialog" aria-label="Alerts" hidden>
+        <header><h3>Alerts</h3><button type="button" class="hbtn" data-nall title="Mark all in this tab read" aria-label="Mark all in this tab read">${icon("checkall")}</button></header>
         <div class="ntabs" role="tablist"><button type="button" role="tab" data-npile="For me" aria-selected="true">For me <span class="nb" hidden></span></button><button type="button" role="tab" data-npile="Other" aria-selected="false">Other <span class="nb" hidden></span></button></div>
         <div class="nlist"></div>
         <div class="nfoot"><a href="#tasks">Your tasks are on Tasks</a><a href="#mysettings" title="Switch kinds of notification on or off">Settings</a></div></div>`;
