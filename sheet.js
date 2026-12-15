@@ -134,7 +134,7 @@
           ws.sort((a, b) => a - b); body = ws.length ? (ws.length >= 20 ? ws[Math.floor(ws.length * 0.98)] : ws[ws.length - 1]) : 0; }
         // v8.20 (Workbench II batch 1): headings are sentence case now, and a column grows up to 190px so its heading reads in full
         // (was 110px, which cut "Gatekeeper", "Opportunity stage" and the like)
-        const head = m(String(c.label), "600 13px " + fam) + 44;
+        const head = m(String(c.label), "600 13px " + fam) + 60;   // room for the menu ▾ and a sort or filter mark
         const cap = c.type === "long" ? 320 : c.type === "url" ? 260 : 300;
         const w = Math.max(body + 24, Math.min(head, Math.max(body + 24, 190)));
         autoW[c.key] = Math.round(Math.max(52, Math.min(cap, w)));
