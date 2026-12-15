@@ -1405,7 +1405,8 @@
           out.innerHTML = `<p style="margin:8px 0 4px"><b>${nw(n)}</b> would change.${cant ? ` <span style="color:var(--bad)">${nw(cant)} can't (${col.key === "name" ? "a name can't be empty" : "the owner must be someone on the team"}) and will be listed as failed.</span>` : ""}</p>
             <table class="sh-frx"><thead><tr><th>${esc(col.label)} now</th><th>After</th></tr></thead><tbody>${(r.examples || []).map(x => `<tr${x.ok ? "" : ' class="bad"'}><td>${esc(x.before || "(empty)")}</td><td>${esc(x.after || "(empty)")}${x.ok ? "" : " ✕"}</td></tr>`).join("")}</tbody></table>
             ${n > lim ? `<p class="hint">That's more than ${lim.toLocaleString()} at once. Narrow it down with a filter, a search or ticked rows.</p>`
-              : `<div class="row"><button class="btn sm primary" data-go>Replace in ${nw(n)}</button></div><p class="hint">This can't be undone with ${MOD}+Z. Each change is kept in the ${esc(noun[0])}'s history.</p>`}`;
+              : cant >= n ? `<p class="hint">None of these can change, so there is nothing to replace.</p>`
+              : `<div class="row"><button class="btn sm primary" data-go>Replace in ${nw(n - cant)}</button></div><p class="hint">This can't be undone with ${MOD}+Z. Each change is kept in the ${esc(noun[0])}'s history.</p>`}`;
           place();
           g("[data-go]")?.addEventListener("click", async e => { const btn = e.currentTarget; btn.disabled = true; btn.textContent = "Replacing…";
             let a; try { a = await srvReplace.run(args(true)); } catch (er) { out.innerHTML = `<p class="hint" style="color:var(--bad)">Nothing was replaced: ${esc(er.message || er)}</p>`; place(); return; }
