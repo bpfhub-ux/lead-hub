@@ -53,7 +53,7 @@
         .then(r => r.data?.contact ? B.contactParts(r.data.contact).then(x => ({ id: r.data.contact, x })) : null).catch(() => null);
       [d] = await Promise.all([B.loadRecord(o.lead), B.loadStatuses(), B.teamNames()]);
       L = d.L;
-      if (!L) { if (location.hash === at) main.innerHTML = `<div class="view"><div class="panel" role="alert" style="max-width:560px"><h2 style="margin:0 0 6px;font-size:22px">Not found</h2><p style="margin:0 0 12px">That lead isn't here. The link may be mistyped, or the lead was merged or removed.</p><a class="btn primary" href="#crm">Back to all leads</a></div></div>`; return; }
+      if (!L) { if (location.hash === at) main.innerHTML = `<div class="view"><div class="panel" role="alert" style="max-width:560px"><h2 style="margin:0 0 6px">Not found</h2><p style="margin:0 0 12px">That lead isn't here. The link may be mistyped, or the lead was merged or removed.</p><a class="btn primary" href="#crm">Back to all leads</a></div></div>`; return; }
       if (L.contact) { const got = await cpP; CP = got && got.id === L.contact ? got.x : await B.contactParts(L.contact); if (!CP || CP.missing !== undefined || CP.redirect) CP = null; }
     } else {
       [CP] = await Promise.all([B.contactParts(o.contact), B.loadStatuses(), B.teamNames()]);

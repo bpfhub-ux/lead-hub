@@ -10,9 +10,10 @@
      programs (no good / bad meaning, so their own hues): Agency blue, Pathfinders teal, Groundbreakers purple, others grey
      warmth (a temperature, its own scale): Hot red, Warm amber, Cold blue
    Old class names (g-Clear, g-Check, g-Paused, g-Blocked, ok, warn, tier, warm-*) stay as aliases of these tones. */
+/* v8.23: info is its own blue (--info), so it no longer matches the purple action colour or Groundbreakers */
 :root{
   --pill-good:var(--ok); --pill-good-bg:var(--ok-soft); --pill-warn:var(--warn); --pill-warn-bg:var(--warn-soft);
-  --pill-bad:var(--bad); --pill-bad-bg:var(--bad-soft); --pill-info:var(--accent); --pill-info-bg:var(--accent-soft);
+  --pill-bad:var(--bad); --pill-bad-bg:var(--bad-soft); --pill-info:var(--info); --pill-info-bg:var(--info-soft);
   --pill-muted:var(--muted); --pill-muted-bg:var(--zebra);
   --pill-teal:#0B7268; --pill-teal-bg:#D4EFEB; --pill-purple:#6A46B5; --pill-purple-bg:#ECE5F9;
 }

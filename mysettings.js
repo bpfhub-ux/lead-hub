@@ -36,7 +36,7 @@
     let who = "mine"; try { who = localStorage.getItem("bpf-today-who") === "everyone" ? "everyone" : "mine"; } catch {}
     const homeAdm = S.homeTeam === "Admin";
     main.innerHTML = `<div class="view ms" style="gap:14px;max-width:820px">
-      <div><h2 style="margin:0;font-size:24px">My settings</h2><p class="muted" style="margin:4px 0 0">Yours only. Each change saves at once. The team's and the company's settings are on <a href="#settings">Team and company</a>.</p></div>
+      <div><h2 style="margin:0">My settings</h2><p class="muted" style="margin:4px 0 0">Yours only. Each change saves at once. The team's and the company's settings are on <a href="#settings">Team and company</a>.</p></div>
       ${loadErr ? `<section class="panel" role="alert" style="border:2px solid var(--bad)"><b style="color:var(--bad)">Your settings didn't load</b> (${esc(loadErr.message)}). What you see may not be what's saved.</section>` : ""}
       <section class="panel"><header><h3>Notifications</h3></header>
         <p class="muted ms-p">What reaches the bell at the top. Off means no new ones of that kind for you; switching it back on brings new ones only.</p>

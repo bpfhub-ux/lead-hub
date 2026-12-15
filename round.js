@@ -47,7 +47,7 @@
     if (location.hash !== at) return;
     const lists = (batches || []).filter(b => cand[b.id] && (cand[b.id].need || cand[b.id].ranked));
     const label = b => { const c = cand[b.id]; return `${b.name} (${c.need} need${c.need === 1 ? "s" : ""} screenshots${c.ranked ? ` · ${c.ranked} already ha${c.ranked === 1 ? "s" : "ve"} ranks` : ""})`; };
-    main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:22px">Qualify</h2>${seg("")}</div>
+    main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Qualify</h2>${seg("")}</div>
       <div class="panel rnd-intro"><h3 style="margin:0 0 6px">Screenshot round</h3><p style="margin:0 0 10px">Take screenshots of a whole list's authors in one go: open each author's Amazon link from a numbered list, then drop all the screenshots in one place. ${B.aiOn("qualify_screenshots") ? "Claude sorts them to the right authors and reads the ranks; anything it can't place clearly, you pick." : "Claude's sorting is off, so you pick each screenshot's author."}</p>
       ${lists.length ? `<label>Which list? <select id="rndList" style="padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)"><option value="">Pick a list</option>${lists.map(b => `<option value="${esc(b.id)}">${esc(label(b))}</option>`).join("")}</select></label>
         <p class="muted" style="margin:8px 0 0;font-size:13.5px">Picking a list only shows its authors. Nothing starts until you press Start round.</p>` : `<p class="muted" style="margin:0">No list has authors waiting in Qualify.</p>`}</div></div>`;
@@ -69,7 +69,7 @@
     const linkOf = r => { const am = (r.f || {}).amazon_author_page; return am ? B.allBooks(String(am)) : ""; };
     const draw = () => {
       const shown = withRanked ? cands.filter(x => R[x.research_row]) : need;
-      main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:22px">Qualify</h2>${seg(listId)}
+      main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Qualify</h2>${seg(listId)}
           <span class="muted">${esc(list.data?.name || "")} · no round started yet</span></div>
         <div class="panel rnd-intro" style="display:flex;flex-direction:column;gap:10px">
           <div><h3 style="margin:0 0 4px">Who this round would list</h3>
@@ -184,7 +184,7 @@
     function draw(){
       if (!main.isConnected || location.hash !== at) return;
       const keep = document.activeElement?.id;
-      main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0;font-size:22px">Qualify</h2>${seg(listId)}
+      main.innerHTML = `<div class="view" style="gap:10px"><div class="inline" style="gap:10px;flex-wrap:wrap;align-items:center"><h2 style="margin:0">Qualify</h2>${seg(listId)}
           <span class="muted">${esc(D.list?.name || "")} · round started ${esc(B.fmtTime(D.started || ""))}</span></div>
         <div class="rnd2"><section class="wpl rnd-left" aria-label="Authors in this round">${authorsHtml()}</section>
           <section class="wpm rnd-right" aria-label="Screenshots">${rightHtml()}</section></div></div>`;

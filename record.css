@@ -4,7 +4,7 @@
 /* header: name and pills, then Note · Task · Email · Log call on the right */
 .rhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px}
 .rhname{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;min-width:0}
-.rhname h2{margin:0 4px 0 0;font-size:28px;overflow-wrap:anywhere}
+.rhname h2{margin:0 4px 0 0;font-size:var(--fs-page);overflow-wrap:anywhere}
 .rhname .pill{font-size:13.5px}
 .rhname .pill.rst{font-weight:600}
 .rhacts{display:flex;flex-wrap:wrap;gap:6px}

@@ -1,15 +1,15 @@
 /* BPF Sheet: the Lead Hub CRM's own spreadsheet (built from scratch, Tue 10 Nov 2026).
    Uses the page's color tokens (--bg, --panel, --ink, --line, --accent, --ok, --warn, --bad …). */
-:root{--sh-purple:#6B45C2;--sh-purple-soft:#ECE5FA;--sh-grey:#5A6676;--sh-grey-soft:#E7EAEE;--sh-sel:rgba(47,85,212,.10)}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sh-purple:#B9A0F5;--sh-purple-soft:#2B2242;--sh-grey:#A4AFBC;--sh-grey-soft:#26303B;--sh-sel:rgba(125,152,245,.16)}}
-:root[data-theme="dark"]{--sh-purple:#B9A0F5;--sh-purple-soft:#2B2242;--sh-grey:#A4AFBC;--sh-grey-soft:#26303B;--sh-sel:rgba(125,152,245,.16)}
+:root{--sh-purple:#6B45C2;--sh-purple-soft:#ECE5FA;--sh-grey:#5A6676;--sh-grey-soft:#E7EAEE;--sh-sel:rgba(80,69,200,.10)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--sh-purple:#B9A0F5;--sh-purple-soft:#2B2242;--sh-grey:#A4AFBC;--sh-grey-soft:#26303B;--sh-sel:rgba(164,156,246,.16)}}
+:root[data-theme="dark"]{--sh-purple:#B9A0F5;--sh-purple-soft:#2B2242;--sh-grey:#A4AFBC;--sh-grey-soft:#26303B;--sh-sel:rgba(164,156,246,.16)}
 
-.sh{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0;position:relative}
+.sh{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;background:var(--panel);min-width:0;position:relative}
 .sh-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--line)}
-.sh-bar .sh-search{flex:1 1 200px;min-width:140px;max-width:340px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
-.sh-tb{border:1px solid transparent;background:none;border-radius:7px;padding:5px 9px;font:600 14px/1.2 var(--body);color:var(--ink);cursor:pointer;white-space:nowrap}
-.sh-tb:hover{background:var(--zebra);border-color:var(--line)}
-.sh-tb.on{background:var(--accent-soft);color:var(--accent)}
+.sh-bar .sh-search{flex:1 1 200px;min-width:140px;max-width:340px;height:var(--ctl-h);padding:0 10px;border:1px solid var(--line);border-radius:var(--ctl-r);background:var(--bg);font-size:13.5px}
+.sh-tb{border:1px solid transparent;background:none;border-radius:var(--ctl-r);padding:0 9px;min-height:var(--ctl-h);display:inline-flex;align-items:center;gap:5px;font:500 13.5px/1.2 var(--body);color:var(--ink);cursor:pointer;white-space:nowrap}
+.sh-tb:hover{background:var(--hover);border-color:var(--line)}
+.sh-tb.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .sh-tb[disabled]{opacity:.4;cursor:default;background:none;border-color:transparent}
 .sh-sep{width:1px;height:20px;background:var(--line);margin:0 2px}
 .sh-bulk{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:7px 10px;background:var(--accent-soft);border-bottom:1px solid var(--line);font-size:14.5px}
@@ -29,11 +29,11 @@
 
 .sh-scroll{position:relative;overflow:auto;outline:none;min-height:160px;overscroll-behavior:contain auto}
 .sh-scroll:focus-visible{box-shadow:inset 0 0 0 2px var(--accent)}
-.sh-head{position:sticky;top:0;z-index:6;height:36px}
-.sh-hrow{display:flex;height:36px;background:var(--panel);box-shadow:inset 0 -1px 0 var(--line)}
-.sh-h{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 6px 0 10px;border-right:1px solid var(--line);font:600 13px/1.2 var(--body);color:var(--muted);text-transform:none;letter-spacing:0;background:var(--panel);user-select:none;cursor:pointer;overflow:hidden}
+.sh-head{position:sticky;top:0;z-index:6;height:37px}   /* v8.23: 37px sticky heading on a quiet band (HEAD in sheet.js) */
+.sh-hrow{display:flex;height:37px;background:var(--bg);box-shadow:inset 0 -1px 0 var(--line)}
+.sh-h{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:4px;padding:0 6px 0 10px;border-right:1px solid var(--line);font:600 12.5px/1.2 var(--body);color:var(--muted);text-transform:none;letter-spacing:0;background:var(--bg);user-select:none;cursor:pointer;overflow:hidden}
 /* v8.20 (Workbench II batch 1): headings in sentence case (each column's own label), so fewer truncate */
-.sh-h:hover{background:var(--zebra)}
+.sh-h:hover{background:var(--hover)}
 .sh-h .sh-hl{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-h .sh-hi{font-size:12px;color:var(--accent);text-transform:none;letter-spacing:0}
 .sh-h .sh-hm{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 4px;border-radius:4px;font-size:12px}
@@ -53,13 +53,13 @@
 .sh-row>.sh-c,.sh-row>.sh-g{background:inherit}
 .sh-row:hover{background:color-mix(in srgb,var(--accent-soft) 60%,var(--panel))}
 .sh-row.rsel{background:var(--accent-soft)}
-.sh-c{position:relative;flex:0 0 auto;padding:0 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:15px;cursor:cell;display:flex;align-items:center;gap:4px}
+.sh-c{position:relative;flex:0 0 auto;padding:0 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-grid);cursor:cell;display:flex;align-items:center;gap:4px}
 .sh-c>.sh-t{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sh-c.wrap{white-space:normal;align-items:flex-start;padding-top:6px}
-.sh-c.wrap>.sh-t{white-space:normal;word-break:break-word;line-height:21px;overflow:visible;text-overflow:clip}
+.sh-c.wrap>.sh-t{white-space:normal;word-break:break-word;line-height:20px;overflow:visible;text-overflow:clip}
 .sh-c.ro{color:color-mix(in srgb,var(--ink) 82%,var(--muted));cursor:default}
-.sh-c.num{justify-content:flex-end;font-family:var(--mono);font-size:14px}
-.sh-c.mono{font-family:var(--mono);font-size:14px}
+.sh-c.num{justify-content:flex-end;font-variant-numeric:tabular-nums}
+.sh-c.mono{font-variant-numeric:tabular-nums}
 .sh-c a{color:var(--accent)}
 .sh-c mark{background:var(--warn-soft);color:inherit;border-radius:2px;box-shadow:0 0 0 1px var(--warn)}
 .sh-c::after{content:"";position:absolute;inset:0;pointer-events:none}
@@ -68,8 +68,8 @@
 .sh-c.fillx::after{background:var(--sh-sel);outline:1px dashed var(--accent);outline-offset:-2px}
 .sh-c.found::after{box-shadow:inset 0 0 0 2px var(--warn)}
 .sh-fh{position:absolute;right:0;bottom:0;width:9px;height:9px;background:var(--accent);border:2px solid var(--panel);cursor:crosshair;z-index:2;border-radius:2px}
-.sh-g{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:3px;padding:0 4px 0 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font:12.5px/1 var(--mono);color:var(--muted);position:sticky;left:0;z-index:4}
-.sh-hrow .sh-g{z-index:8;background:var(--panel);border-bottom:0}
+.sh-g{position:relative;flex:0 0 auto;display:flex;align-items:center;gap:3px;padding:0 4px 0 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font:12px/1 var(--mono);color:var(--muted);position:sticky;left:0;z-index:4}
+.sh-hrow .sh-g{z-index:8;background:var(--bg);border-bottom:0}
 .sh-g input{margin:0;cursor:pointer}
 .sh-g .sh-n{min-width:22px;text-align:right}
 .sh-g .sh-x{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 3px;border-radius:4px;font-size:13px;opacity:0}
@@ -84,12 +84,12 @@
 .sh-sum .sh-s:hover{color:var(--ink);background:var(--zebra)}
 .sh-sum .sh-g{border-bottom:0;background:var(--panel);z-index:6}
 
-.sh-status{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:13.5px;color:var(--muted)}
+.sh-status{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:6px 12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted)}
 .sh-status .sh-saving{margin-left:auto}
 .sh-status .err{color:var(--bad);font-weight:600}
 
 /* Editors */
-.sh-ed{position:absolute;z-index:9;min-height:34px;padding:6px 9px;border:0;border-radius:3px;box-shadow:0 0 0 2px var(--accent),0 6px 20px rgba(0,0,0,.18);background:var(--panel);color:var(--ink);font:15px/1.4 var(--body);resize:none;outline:none}
+.sh-ed{position:absolute;z-index:9;min-height:34px;padding:6px 9px;border:0;border-radius:3px;box-shadow:0 0 0 2px var(--accent),0 6px 20px rgba(0,0,0,.18);background:var(--panel);color:var(--ink);font:13.5px/1.4 var(--body);resize:none;outline:none}
 textarea.sh-ed{min-height:34px}
 .sh-pick{position:absolute;z-index:9;background:var(--panel);border-radius:6px;box-shadow:0 0 0 2px var(--accent),0 8px 24px rgba(0,0,0,.2);display:flex;flex-direction:column;max-height:300px;min-width:200px}
 .sh-pick input{border:0;border-bottom:1px solid var(--line);padding:8px 10px;background:none;outline:none}
@@ -124,7 +124,7 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 .sh-row.k-green,.sh-c.k-green{background:var(--ok-soft)!important}
 .sh-row.k-yellow,.sh-c.k-yellow{background:var(--warn-soft)!important}
 .sh-row.k-red,.sh-c.k-red{background:var(--bad-soft)!important}
-.sh-row.k-blue,.sh-c.k-blue{background:var(--accent-soft)!important}
+.sh-row.k-blue,.sh-c.k-blue{background:var(--info-soft)!important}
 .sh-row.k-purple,.sh-c.k-purple{background:var(--sh-purple-soft)!important}
 .sh-row.k-grey,.sh-c.k-grey{background:var(--sh-grey-soft)!important}
 .sh-c.okc{background:var(--ok-soft)!important;box-shadow:inset 0 0 0 2px var(--ok)}
@@ -134,7 +134,7 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 .sh-c.ai{box-shadow:inset 0 0 0 2px var(--ai-line,#E0A800)!important}
 .sh-drawer .df .aiw{font-size:13px;color:var(--warn);font-weight:600}
 .sh-c.bad,.sh-c.ai.bad{box-shadow:inset 0 0 0 2px var(--bad)!important}
-.sw.k-green{background:var(--ok)}.sw.k-yellow{background:var(--warn)}.sw.k-red{background:var(--bad)}.sw.k-blue{background:var(--accent)}.sw.k-purple{background:var(--sh-purple)}.sw.k-grey{background:var(--sh-grey)}
+.sw.k-green{background:var(--ok)}.sw.k-yellow{background:var(--warn)}.sw.k-red{background:var(--bad)}.sw.k-blue{background:var(--info)}.sw.k-purple{background:var(--sh-purple)}.sw.k-grey{background:var(--sh-grey)}
 .sh-chip{display:inline-block;font-size:13px;padding:2px 7px;border-radius:10px;background:var(--sh-grey-soft);margin-right:3px;white-space:nowrap}
 .sh-chk{display:inline-flex;width:18px;height:18px;border:1.5px solid var(--line);border-radius:4px;align-items:center;justify-content:center;font-size:13px;font-weight:700}
 .sh-chk.on{background:var(--ok);border-color:var(--ok);color:var(--panel)}
@@ -153,7 +153,7 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 /* Record drawer */
 .sh-drawer{position:fixed;top:0;right:0;bottom:0;width:min(560px,100%);z-index:35;background:var(--panel);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(0,0,0,.18);display:flex;flex-direction:column}
 .sh-drawer header{display:flex;gap:8px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
-.sh-drawer header h3{flex:1;font-size:21px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sh-drawer header h3{flex:1;font-size:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sh-drawer .body{overflow:auto;padding:14px 16px 40px;display:flex;flex-direction:column;gap:12px}
 .sh-drawer .df{display:flex;flex-direction:column;gap:3px}
 .sh-drawer .df label{font-size:13px;font-weight:600;color:var(--muted);display:flex;gap:6px;align-items:baseline}
@@ -191,7 +191,8 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 .lk .lkf{display:flex;gap:4px;overflow:hidden;flex-wrap:nowrap}
 .sh.h-tall .lk .lkf{flex-wrap:wrap}
 .sh.h-xtall .lk .lkt{-webkit-line-clamp:6}
-.lk .btn{padding:2px 8px;font-size:13.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.lk .btn{padding:2px 8px;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;min-height:0}
+.sh-c .btn{min-height:0;padding-block:2px}   /* v8.23: a button inside a cell fits a 32-36px row */
 .sh:not(.h-medium):not(.h-tall) .lk{flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:8px}
 .sh-drawer .lk .lkt{white-space:normal;display:block}
 .sh-drawer .lk .lkf{flex-wrap:wrap}
@@ -199,9 +200,9 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 /* v6.21: saved views as tabs above the grid */
 .sh-vtabs{display:flex;flex-wrap:wrap;gap:2px;align-items:flex-end;padding:6px 8px 0;border-bottom:1px solid var(--line);flex:0 0 auto}
 .sh.sh-fill .sh-bar,.sh.sh-fill .sh-bulk{flex-shrink:0}
-.sh-vt{border:1px solid transparent;border-bottom:0;background:none;padding:6px 11px;border-radius:8px 8px 0 0;font-weight:600;font-size:14px;color:var(--muted);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.sh-vt{border:1px solid transparent;border-bottom:0;background:none;padding:6px 11px;border-radius:8px 8px 0 0;font-weight:500;font-size:13.5px;color:var(--muted);cursor:pointer;white-space:nowrap;margin-bottom:-1px}
 .sh-vt:hover{color:var(--ink);background:var(--zebra)}
-.sh-vt[aria-selected="true"]{color:var(--accent);background:var(--panel);border-color:var(--line);border-bottom:1px solid var(--panel)}
+.sh-vt[aria-selected="true"]{font-weight:600;color:var(--accent);background:var(--panel);border-color:var(--line);border-bottom:1px solid var(--panel)}
 .sh-vt.add{color:var(--accent);font-weight:500}
 
 /* Top sideways scrollbar (Kyle, Mon 23 Nov 2026) */
@@ -231,7 +232,7 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 @media (max-width:560px){.sh-pop .sh-cols2{grid-template-columns:1fr}}
 /* v7.95 quick filters (docs/pro-crm-study.html item 9): one row of chips under the toolbar on every sheet */
 .sh-qf{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line);flex-shrink:0}
-.sh-qc{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:3px 11px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.sh-qc{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;min-height:28px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .sh-qc:hover{border-color:var(--accent)}
 .sh-qc span{color:var(--muted);font-size:11px}
 .sh-qc.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg))}

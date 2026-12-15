@@ -50,11 +50,14 @@
   const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
   const MOD = isMac ? "⌘" : "Ctrl";
-  const HEIGHTS = { short: 34, medium: 58, tall: 96, xtall: 150 };   // xtall: "Extra tall", as Airtable (Kyle, Wed 2 Dec 2026)
+  // v8.23 Workbench II row heights: compact 32 / standard 36 / roomy 48, plus the tall ones. The saved keys stay, so each
+  // person's choice still works after the change: short is now Standard (36, was 34), medium is now Roomy (48, was 58).
+  const HEIGHTS = { compact: 32, short: 36, medium: 48, tall: 96, xtall: 150 };   // xtall: "Extra tall", as Airtable (Kyle, Wed 2 Dec 2026)
+  const HEIGHT_NAMES = { compact: "compact", short: "standard", medium: "roomy", tall: "tall", xtall: "extra tall" };
   const COLORS = ["green","yellow","red","blue","purple","grey"];
   const COLOR_NAMES = { green:"Green", yellow:"Yellow", red:"Red", blue:"Blue", purple:"Purple", grey:"Grey" };
   const G = 78;            // the row-number gutter
-  const HEAD = 36, SUM = 30;
+  const HEAD = 37, SUM = 30;
   const NUMERIC = t => t === "number" || t === "money" || t === "percent";
   const DATEY = t => t === "date" || t === "datetime";
   const W = { text:180, long:260, number:110, money:120, date:130, datetime:170, select:160, multi:210, tags:240, check:84, url:230, email:230 };
@@ -104,13 +107,13 @@
     function layout(){
       const base = RH(), wrapCols = vc.map((c, i) => [c, i]).filter(([c]) => st.wrap.includes(c.key) || c.wrap);
       const cv = wrapCols.length ? document.createElement("canvas").getContext("2d") : null;
-      if (cv) cv.font = "15px " + getComputedStyle(root).fontFamily;
+      if (cv) cv.font = "13.5px " + getComputedStyle(root).fontFamily;
       ih = items.map(it => { if (it.type !== "r" || !cv) return base; const row = vis[it.i]; let lines = 1;
         for (const [c, i] of wrapCols) { const t = text(c, row); if (!t) continue; const avail = Math.max(30, ws[i] - 18);
           let n = 0; for (const para of String(t).split("\n")) { let line = 0; n++;
             for (const w of para.split(/\s+/)) { const ww = cv.measureText(w + " ").width; if (line && line + ww > avail) { n++; line = ww; } else line += ww; } }
           lines = Math.max(lines, n); }
-        return Math.min(600, Math.max(base, lines * 21 + 14)); });
+        return Math.min(600, Math.max(base, lines * 20 + 14)); });
       iy = []; let y = 0; ih.forEach(h => { iy.push(y); y += h; }); bodyH = y;
     }
     const itemAt = top => { let lo = 0, hi = iy.length - 1, ans = 0; while (lo <= hi) { const m = (lo + hi) >> 1; if (iy[m] <= top) { ans = m; lo = m + 1; } else hi = m - 1; } return ans; };
@@ -128,13 +131,13 @@
         if (c.type === "check") body = 22;
         else { const ws = [];
           for (const r of sample) { let t = text(c, r); if (!t) continue; if (c.type === "url") t = String(t).replace(/^https?:\/\/(www\.)?/i, "");
-            if (t.length > 80) t = t.slice(0, 80); ws.push(m(t, "15px " + fam)); }
+            if (t.length > 80) t = t.slice(0, 80); ws.push(m(t, "13.5px " + fam)); }
           // Fit 98% of the values, not the single longest (Kyle, Tue 24 Nov 2026: one 161-character junk name made Name 300px wide).
           // The odd long one is cut with "…" and shows in full on hover, as before.
           ws.sort((a, b) => a - b); body = ws.length ? (ws.length >= 20 ? ws[Math.floor(ws.length * 0.98)] : ws[ws.length - 1]) : 0; }
         // v8.20 (Workbench II batch 1): headings are sentence case now, and a column grows up to 190px so its heading reads in full
         // (was 110px, which cut "Gatekeeper", "Opportunity stage" and the like)
-        const head = m(String(c.label), "600 13px " + fam) + 60;   // room for the menu ▾ and a sort or filter mark
+        const head = m(String(c.label), "600 12.5px " + fam) + 60;   // room for the menu ▾ and a sort or filter mark
         const cap = c.type === "long" ? 320 : c.type === "url" ? 260 : 300;
         const w = Math.max(body + 24, Math.min(head, Math.max(body + 24, 190)));
         autoW[c.key] = Math.round(Math.max(52, Math.min(cap, w)));
@@ -147,7 +150,7 @@
     const rk = r => cfg.rowKey ? cfg.rowKey(r) : (r.id ?? data.indexOf(r));
     const srvOn = !!cfg.server, PAGE = cfg.server?.size || 100;
     let srv = { sig: null, total: null, loading: false, done: false, seq: 0, t: 0, allSig: null, measured: false, first: true };
-    const RH = () => HEIGHTS[st.rowH] || 34;
+    const RH = () => HEIGHTS[st.rowH] || 36;
 
     // v8.02: retired: true marks an old field kept for history ("Old stage"): hidden by default and listed last, under
     // "Retired", in the column, sort, group and filter pickers, so nobody picks it by mistake next to the current one.
@@ -327,7 +330,7 @@
         <button class="sh-tb ${st.group?"on":""}" data-t="group" title="Group rows">▤ <span class="lbl">Group</span>${st.group&&byKey[st.group]?`: ${esc(byKey[st.group].label)}`:""}</button>
         <button class="sh-tb ${h?"on":""}" data-t="fields" title="Show, hide and reorder columns">☰ <span class="lbl">Columns</span>${h?` (${h} hidden)`:""}</button>
         <button class="sh-tb ${k?"on":""}" data-t="colors" title="Color rows or cells by a rule">◐ <span class="lbl">Colors</span>${k?` (${k})`:""}</button>
-        <button class="sh-tb" data-t="height" title="Row height">↕ <span class="lbl">Rows: ${({short:"short",medium:"medium",tall:"tall",xtall:"extra tall"})[st.rowH]}</span></button>
+        <button class="sh-tb" data-t="height" title="Row height">↕ <span class="lbl">Rows: ${HEIGHT_NAMES[st.rowH] || "standard"}</span></button>
         <span class="sh-sep"></span>
         ${cfg.views ? `<button class="sh-tb ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
         ${boardCols().length ? `<button class="sh-tb ${st.mode==="board"?"on":""}" data-t="mode" title="Switch between the sheet and a board of cards">${st.mode==="board"?"▦ <span class='lbl'>Sheet</span>":"▥ <span class='lbl'>Board</span>"}</button>` : ""}
@@ -526,7 +529,7 @@
     function morePop(b){
       const k = st.colors.length;
       const items = [!srvOn && ["group", `▤ Group${st.group && byKey[st.group] ? `: ${esc(byKey[st.group].label)}` : ""}`], ["colors", `◐ Colors${k ? ` (${k})` : ""}`],
-        ["height", `↕ Row height: ${({ short:"short", medium:"medium", tall:"tall", xtall:"extra tall" })[st.rowH]}`],
+        ["height", `↕ Row height: ${HEIGHT_NAMES[st.rowH] || "standard"}`],
         boardCols().length && !srvOn && ["mode", st.mode === "board" ? "▦ Back to the sheet" : "▥ Board (cards in lanes)"],
         !srvOn && ["find", `⌕ Find &amp; replace <kbd>${MOD}+Shift+F</kbd>`], ["export", "⤓ Download"],
         ["undo", `↶ Undo <kbd>${MOD}+Z</kbd>`, !undo.length], ["redo", `↷ Redo <kbd>${MOD}+Shift+Z</kbd>`, !redo.length]].filter(Boolean);
@@ -787,7 +790,7 @@
       scrollTo(r, c);
       if (col.type === "select") return pickEditor(r, c, seed);
       if (col.type === "tags") return tagEditor(r, c, seed);
-      const long = col.type === "long" || col.long || col.type === "multi" || col.type === "tags" || st.rowH !== "short";
+      const long = col.type === "long" || col.long || col.type === "multi" || col.type === "tags" || !["short", "compact"].includes(st.rowH);
       const el = document.createElement(long ? "textarea" : "input"); el.className = "sh-ed";
       if (!long) el.type = col.type === "date" ? "date" : NUMERIC(col.type) ? "text" : "text";
       const cur = col.type === "multi" ? (val(col, row) || []).join(", ") : col.type === "date" ? (val(col, row) || "") : text(col, row);
@@ -996,7 +999,7 @@
       const mv = ev => { st.widths[key] = Math.max(50, Math.round(w0 + ev.clientX - x0)); compute(); draw(); };
       const up = () => { h.classList.remove("on"); removeEventListener("mousemove", mv); removeEventListener("mouseup", up); save(); };
       addEventListener("mousemove", mv); addEventListener("mouseup", up); }
-    function fitWidth(i){ const c = vc[i], cv = document.createElement("canvas").getContext("2d"); cv.font = "15px " + getComputedStyle(root).fontFamily;
+    function fitWidth(i){ const c = vc[i], cv = document.createElement("canvas").getContext("2d"); cv.font = "13.5px " + getComputedStyle(root).fontFamily;
       let w = cv.measureText(c.label.toUpperCase()).width + 60; vis.slice(0, 400).forEach(r => { w = Math.max(w, cv.measureText(text(c, r)).width + 30); });
       st.widths[c.key] = Math.min(560, Math.max(60, Math.round(w))); compute(); paint(); save(); }
     function startHeaderDrag(e, i){
@@ -1192,7 +1195,7 @@
         draw(); setTimeout(() => p.querySelector("[data-q]").focus(), 0); });
     }
     function heightPop(b){
-      pop(b, `<h4>Row height</h4>${[["short","Short (one line)"],["medium","Medium (two lines in wrapped columns)"],["tall","Tall (four lines)"],["xtall","Extra tall (seven lines)"]].map(([h, l]) => `<button class="mi" data-h="${h}">${st.rowH===h?"✓":"<span style='width:1ch'></span>"} ${l}</button>`).join("")}`, p => {
+      pop(b, `<h4>Row height</h4>${[["compact","Compact (32px, one line)"],["short","Standard (36px, one line)"],["medium","Roomy (48px, two lines in wrapped columns)"],["tall","Tall (four lines)"],["xtall","Extra tall (seven lines)"]].map(([h, l]) => `<button class="mi" data-h="${h}">${st.rowH===h?"✓":"<span style='width:1ch'></span>"} ${l}</button>`).join("")}`, p => {
         p.querySelectorAll("[data-h]").forEach(x => x.onclick = () => { st.rowH = x.dataset.h; closePop(); compute(); paint(); toolbar(); save(); }); });
     }
     function colMenu(b, i){
