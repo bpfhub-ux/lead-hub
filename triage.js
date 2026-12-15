@@ -113,7 +113,7 @@
     function item(r){
       const b = bestRank(r), c = consult(r), cl = clOf(r), p = programOf(r), st = ns(r);
       return `<button type="button" class="wpi${working(r) ? " dim" : ""}" data-tq="${esc(r.id)}" ${r.id === curId ? 'aria-current="true"' : ""}>
-        <div class="t1"><b>${esc(r.name)}</b><span class="muted">${b ? "#" + n0(b.rank) : "no rank"}</span></div>
+        <div class="t1"><b>${esc(r.name)}</b><span class="muted">${b ? "#" + n0(b.rank) : "no rank"}</span><span class="tqchev" aria-hidden="true">›</span></div>
         <div class="t2" title="${esc(NS_TIP[st] || "")}">${esc(st || resWord(r))}${skipped.has(r.id) ? " · skipped" : ""}</div>
         <div class="t3">${p ? HubPill.html(p, "program", p) : ""}${cl ? `<span class="pill ${cl.clear_status === "Clear" ? "t-good" : "t-warn"}">${esc(cl.clear_status)}</span>` : ""}${c ? `<span class="pill t-info" title="Consult ${esc(B.fmtTime(c))}">Consult ${esc(B.fmtDate(B.etDate(c)).replace(/ \d{4}$/, ""))}</span>` : ""}</div></button>`;
     }
@@ -138,7 +138,7 @@
       return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${ff ? `<br><small class="muted">From the imported file ("${esc(ff.col)}"), not checked yet</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
         <td style="width:64px">${E && type !== "check" ? `<button type="button" class="btn sm" data-tqedit="${esc(k)}">Edit</button>` : ""}</td></tr>`;
     }
-    function middle(r){
+    function summary(r){
       const f = r.f || {}, st = ns(r), cl = clOf(r), g = gate[r.id], p = programOf(r), q = queue(), i = q.findIndex(x => x.id === r.id);
       const flags = [
         working(r) ? [`Claude is working on this author (${st}). Decide once it finishes.`, ""] : null,
@@ -150,27 +150,40 @@
         r.src_lead ? ["Already a lead in the CRM: approving updates that lead.", ""] : null,
         consult(r) ? [`Consult coming up: ${B.fmtTime(consult(r))}.`, ""] : null].filter(Boolean);
       const canApprove = approveBlock(r) === "";
-      return `<div class="inline" style="gap:8px;flex-wrap:wrap;align-items:baseline"><h3>${esc(r.name)}</h3><span class="muted" style="font-size:13px">${i + 1} of ${q.length}</span></div>
+      // v8.29 (Workbench II batch 5): the split view's author card: the review reason and next action, the full Amazon link, the
+      // best rank with its source, Claude's Clear / Look closer, the program and the decision, together. One solid button: Approve
+      // when it can be approved, otherwise the step that's next (Upload screenshots or Add ranks).
+      const b = bestRank(r), am = f.amazon_author_page, srcAi = !!b && (b.shot || b.chrome), reason = st || resWord(r);
+      const needRanks = !b && ["Needs ranks", "Screenshot failed", "No Amazon page found", "Amazon check paused", "In line for Amazon", "Claude is checking"].includes(st);
+      const shotsOn = B.aiOn("qualify_screenshots"), rankBtns = E ? `${shotsOn ? `<button type="button" class="btn sm${needRanks && !canApprove ? " primary" : ""}" data-tqr="upload" title="Drop, paste or choose screenshots of their All Books and book pages; Claude reads them">Upload screenshots</button>` : ""}<button type="button" class="btn sm${needRanks && !canApprove && !shotsOn ? " primary" : ""}" data-tqr="add">Add ranks <kbd>R</kbd></button>` : "";
+      return `<div class="tqhd"><h3>${esc(r.name)}</h3><span class="muted" style="font-size:13px">${i + 1} of ${q.length}</span>${b ? `<span class="pill t-info" title="Where the best rank came from">${srcAi ? "AI source" : "Human source"}</span>` : ""}</div>
         <div class="muted" style="font-size:13.5px">${esc(bn[r.batch]?.name || "")} · row ${esc(r.row_number)}${r.genre ? " · " + esc(r.genre) : ""} · ${esc(resWord(r))}${st ? ` · <b title="${esc(NS_TIP[st] || "")}">${esc(st)}</b>` : ""}</div>
+        <div class="tqwhy"><b>${esc(reason)}</b>${NS_TIP[st] ? ` · ${esc(NS_TIP[st])}` : ""}</div>
         ${flags.map(([t, c]) => `<div class="wpflag ${c}">${esc(t)}</div>`).join("")}
-        ${cl ? `<div class="wpflag ${cl.clear_status === "Clear" ? "" : ""} ${clView().cls ? "ai" : ""}" style="${cl.clear_status === "Clear" ? "background:var(--ok-soft);border-left-color:var(--ok)" : ""}"><b>Claude: ${esc(cl.clear_status)}</b>${(cl.flags || []).length ? " · " + cl.flags.map(esc).join(" · ") : ""}${cl.deciding_rank ? `<br><span class="muted">Deciding rank #${n0(cl.deciding_rank)}${cl.deciding_title ? " · " + esc(cl.deciding_title) : ""} · read ${esc(cl.rank_confidence || "")}${cl.near_cut ? ` · within ${esc(cl.margin)}% of the #${n0(cl.near_cut)} cut-off` : ""}</span>` : ""}</div>` : ""}
-        ${(det?.sbs || []).length ? `<div class="muted" style="font-size:13px">${det.sbs.map(x => `Sent back ${esc(B.fmtTime(x.sent_at))}${x.sent_by ? " by " + esc(S.team[x.sent_by] || "") : ""}: ${esc(x.what_to_fix)}${x.resolved_at ? ` (Claude re-checked ${esc(B.fmtTime(x.resolved_at))})` : ""}`).join("<br>")}</div>` : ""}
-        ${r.note ? `<p style="margin:0;font-size:14px"><b>Claude's note:</b> ${esc(r.note)}</p>` : ""}
-        <section aria-label="Program"><div class="wph">Program · <span style="text-transform:none;letter-spacing:0">${esc(progWhy(r))}</span></div>
-          <div class="wpprog" role="group" aria-label="Program" style="margin-top:6px" data-tqprogs>${B.PROGRAMS.map((x, k) => `<button type="button" class="btn sm ${x === p ? "primary" : ""}" data-tqprog="${esc(x)}" ${E ? "" : "disabled"} aria-pressed="${x === p}">${esc(x)} <kbd>${k + 1}</kbd></button>`).join("")}</div>
-          ${f.tier_reason && programOf(r) ? `<p class="muted" style="margin:6px 0 0;font-size:13.5px"><b>Claude's reason:</b> ${esc(f.tier_reason)}${f.tier_alt ? ` (second choice ${esc(f.tier_alt)})` : ""}</p>` : ""}</section>
+        <dl class="tqf">
+          <div><dt>Amazon author page</dt><dd>${am ? `<a class="tqurl" href="${B.escU(am)}" target="_blank" rel="noopener noreferrer">${esc(am)}</a>${B.isAmazonSearch(am) ? `<br><small style="color:var(--bad)">Only an Amazon search, not their author page.</small>` : ""}` : `<span class="muted">None on file</span>`}</dd><dd class="tqa">${am ? `<a class="btn sm" href="${B.escU(am)}" target="_blank" rel="noopener noreferrer">${B.isAmazonSearch(am) ? "Amazon search ↗" : "Open ↗"}</a>` : ""}</dd></div>
+          <div><dt>Best rank</dt><dd>${b ? `<b>#${n0(b.rank)}</b> ${esc(b.title)}<br><small class="muted">Source: ${esc(b.by || "")}${b.shot ? "'s screenshot, read by Claude" : b.chrome ? "'s Chrome, read by Claude" : ""}${b.on ? " · " + esc(B.fmtDate(b.on)) : ""}</small>` : `<span class="muted">No paid Kindle rank on file</span>`}</dd><dd class="tqa">${rankBtns}</dd></div>
+          <div><dt>Clear / Look closer</dt><dd>${cl ? `<span class="pill ${cl.clear_status === "Clear" ? "t-good" : "t-warn"}"${clView().cls ? ' style="box-shadow:inset 0 0 0 2px var(--ai-line)"' : ""}>${esc(cl.clear_status)}</span>${(cl.flags || []).length ? " " + cl.flags.map(esc).join(" · ") : ""}${cl.deciding_rank ? `<br><small class="muted">Deciding rank #${n0(cl.deciding_rank)}${cl.deciding_title ? " · " + esc(cl.deciding_title) : ""} · read ${esc(cl.rank_confidence || "")}${cl.near_cut ? ` · within ${esc(cl.margin)}% of the #${n0(cl.near_cut)} cut-off` : ""}</small>` : ""}` : `<span class="muted">${clView().hide ? "Hidden in the Human view" : "No Claude check yet"}</span>`}</dd><dd></dd></div>
+          <div><dt>Program</dt><dd><div class="wpprog" role="group" aria-label="Program" data-tqprogs>${B.PROGRAMS.map((x, k) => `<button type="button" class="btn sm" data-tqprog="${esc(x)}" ${E ? "" : "disabled"} aria-pressed="${x === p}">${esc(x)} <kbd>${k + 1}</kbd></button>`).join("")}</div>
+            <small class="muted">${esc(progWhy(r))}</small>
+            ${f.tier_reason && programOf(r) ? `<p class="muted" style="margin:6px 0 0;font-size:13.5px"><b>Claude's reason:</b> ${esc(f.tier_reason)}${f.tier_alt ? ` (second choice ${esc(f.tier_alt)})` : ""}</p>` : ""}</dd><dd></dd></div>
+        </dl>
         ${E ? `<div class="wpdecide" role="group" aria-label="Decide">
-          <button type="button" class="btn primary" data-tqa="approve" ${canApprove ? "" : "disabled"} title="${esc(approveBlock(r) || "Approve: into the CRM as Qualified with this program")}">Approve <kbd>A</kbd></button>
+          <button type="button" class="btn${canApprove ? " primary" : ""}" data-tqa="approve" ${canApprove ? "" : "disabled"} title="${esc(approveBlock(r) || "Approve: into the CRM as Qualified with this program. The next author shows once the save is confirmed; if it fails, this author stays and the error shows.")}">Approve &amp; next <kbd>A</kbd></button>
           <button type="button" class="btn" data-tqa="program" title="Change the program">Change program <kbd>P</kbd></button>
           <button type="button" class="btn" data-tqa="out" title="Disqualify, with a reason">Disqualify <kbd>X</kbd></button>
           <button type="button" class="btn" data-tqa="skip" title="Leave them waiting and go on">Skip <kbd>S</kbd></button>
           <span style="flex:1"></span>
           <button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>
           ${!canApprove ? `<div class="muted" style="font-size:13px">${esc(approveBlock(r))}</div>` : ""}
-          <details><summary class="muted" style="font-size:13.5px;cursor:pointer">Qualify note, Send back</summary>
+          ` : `<div class="inline" style="gap:6px"><button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>`}`;
+    }
+    function middle(r){
+      return `${(det?.sbs || []).length ? `<div class="muted" style="font-size:13px">${det.sbs.map(x => `Sent back ${esc(B.fmtTime(x.sent_at))}${x.sent_by ? " by " + esc(S.team[x.sent_by] || "") : ""}: ${esc(x.what_to_fix)}${x.resolved_at ? ` (Claude re-checked ${esc(B.fmtTime(x.resolved_at))})` : ""}`).join("<br>")}</div>` : ""}
+        ${r.note ? `<p style="margin:0;font-size:14px"><b>Claude's note:</b> ${esc(r.note)}</p>` : ""}
+        ${E ? `<details><summary class="muted" style="font-size:13.5px;cursor:pointer">Qualify note, Send back</summary>
             <textarea id="tqNote" rows="2" placeholder="Qualify note (optional; for Send back, say what Claude should check again)" style="width:100%;min-height:0;margin-top:6px">${esc(r.vetting_note || "")}</textarea>
-            <div class="inline" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-tqa="note">Save the note</button><button type="button" class="btn sm" data-tqa="back">Send back to Claude</button></div></details>`
-          : `<div class="inline" style="gap:6px"><button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>`}
+            <div class="inline" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-tqa="note">Save the note</button><button type="button" class="btn sm" data-tqa="back">Send back to Claude</button></div></details>` : ""}
         <section aria-label="What research found"><div class="wph">What research found · each with where it came from</div>
           <table class="wpfacts">${FACTS.map(k => B.R_FIELDS.find(x => x[0] === k)).filter(Boolean).map(d => factRow(r, d)).join("")}
             ${NL[r.id] ? `<tr><td>Newsletter</td><td>${esc(NL[r.id].status)}${NL[r.id].signup_url ? ` · <a href="${B.escU(NL[r.id].signup_url)}" target="_blank" rel="noopener">sign-up page ↗</a>` : ""}${NL[r.id].note ? `<br><small class="muted">${esc(NL[r.id].note)}</small>` : ""}</td><td></td></tr>` : ""}</table>
@@ -184,10 +197,8 @@
             <div class="muted" style="font-size:12.5px">${esc(B.fmtDate(x.on))} · ${esc(x.by || "")}${x.shot ? "'s screenshot, read by Claude" : x.chrome ? "'s Chrome, read by Claude" : ""}${x.cat ? ` · #${n0(x.catRank)} in ${esc(x.cat)}` : ""}${x.url ? ` · <a href="${B.escU(x.url)}" target="_blank" rel="noopener">page</a>` : ""}</div></div>`).join("")
           : `<p class="muted" style="margin:0">No ranks on file yet.</p>`}
         <div class="inline" style="gap:6px;flex-wrap:wrap">${am ? `<a class="btn sm" href="${B.escU(am)}" target="_blank" rel="noopener">${B.isAmazonSearch(am) ? "Amazon search ↗" : "All Books on Amazon ↗"}</a>` : ""}${shot ? `<button type="button" class="btn sm" data-tqshot="${esc(shot)}">Screenshot ↗</button>` : ""}</div>
-        ${E ? `<div class="inline" style="gap:6px;flex-wrap:wrap">
-          ${B.aiOn("qualify_screenshots") ? `<button type="button" class="btn sm${st === "Needs ranks" ? " primary" : ""}" data-tqr="upload" title="Drop, paste or choose screenshots of their All Books and book pages; Claude reads them">Upload screenshots</button>` : ""}
-          ${B.aiOn("qualify_screenshots") && (NS[r.id] || {}).screenshots_failed > 0 ? `<button type="button" class="btn sm" data-tqr="again">Read screenshots again</button>` : ""}
-          <button type="button" class="btn sm" data-tqr="add">Add ranks <kbd>R</kbd></button></div>` : ""}
+        ${E && B.aiOn("qualify_screenshots") && (NS[r.id] || {}).screenshots_failed > 0 ? `<div class="inline" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-tqr="again">Read screenshots again</button></div>` : ""}
+        ${E ? `<div class="muted" style="font-size:12.5px">Upload screenshots and Add ranks are on the author card, by Best rank.</div>` : ""}
         ${(NS[r.id] || {}).screenshots_failed ? `<div class="wpflag bad">Screenshot not read: ${esc((NS[r.id] || {}).screenshot_errors || "")}</div>` : ""}
         <div class="wph" style="margin-top:10px">Series candidates and books</div>${B.booksList(det.ser, det.bks)}
         ${(det.tev || []).length ? `<div class="wph" style="margin-top:10px">Who publishes the books</div>${B.tradListHtml(det.tev)}` : ""}
@@ -208,9 +219,10 @@
       const r = rows.find(x => x.id === curId) || queue()[0]; curId = r?.id || null; S.v1Id = curId;
       if (S.qSeen?.id !== curId) S.qSeen = { id: curId, at: Date.now() };
       main.innerHTML = `<div class="view" style="gap:10px">${head()}
-        <div class="wp3 tq3"><section class="wpl" aria-label="Qualify queue"><div class="wplh">${rows.length} waiting${skipped.size ? ` · ${skipped.size} skipped` : ""}</div>${queue().map(item).join("")}</section>
+        <div class="wp3 tq3"><section class="wpl" aria-label="Qualify queue"><div class="wplh"><span>Review queue</span><span class="tqn">${rows.length} waiting${skipped.size ? ` · ${skipped.size} skipped` : ""}</span></div>${queue().map(item).join("")}</section>
+          <div class="tqd"><section class="tqsum" aria-label="Author card">${r ? summary(r) : ""}</section>
           <section class="wpm" aria-label="Author">${r ? middle(r) : ""}</section>
-          <aside class="wpr" aria-label="Ranks and evidence">${r ? right(r) : ""}</aside></div></div>`;
+          <aside class="wpr" aria-label="Ranks and evidence">${r ? right(r) : ""}</aside></div></div></div>`;
       wireHead(); if (r) wire(r);
     }
     function wireHead(){
