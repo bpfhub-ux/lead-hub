@@ -236,3 +236,10 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 /* v8.12 (Fable P1): the selection bar stays one line (it scrolls sideways if the buttons do not fit) so it never covers the filter chips */
 .sh-bulk:not([hidden]){flex-wrap:nowrap;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}
 .sh-bulk:not([hidden]) > *{flex:none}
+
+/* v8.16 read-only cell box: the whole value of a cell that can't be changed */
+.sh-peek{position:absolute;z-index:30;background:var(--panel);border:1px solid var(--accent);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);padding:8px 10px;max-height:320px;overflow:auto;outline:none}
+.sh-peek-h{font-size:12.5px;font-weight:600;margin-bottom:6px}
+.sh-peek-b{display:flex;flex-wrap:wrap;gap:4px}
+.sh-peek-b .sh-chip{margin:0;white-space:normal}
+.sh-peek-t{display:block;white-space:pre-wrap;font-size:13.5px;line-height:1.4}

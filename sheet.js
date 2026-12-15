@@ -715,7 +715,7 @@
       el.style.left = b.x + "px"; el.style.top = b.y + "px"; el.style.minWidth = b.w + "px"; if (el.tagName !== "DIV") el.style.width = Math.max(b.w, editing.wide || 0) + "px"; }
     function startEdit(seed){
       if (!sel || editing) return; const r = sel.a.r, c = sel.a.c, col = vc[c], row = vis[r];
-      if (!canEditCell(col, row)) { say(`${col.label} can't be changed here.`); return; }
+      if (!canEditCell(col, row)) { if (!peekCell(r, c)) say(`${col.label} can't be changed here.`); return; }
       if (col.type === "check") { commit([{ row, key: col.key, value: !val(col, row) }], { raw:true }); return; }
       scrollTo(r, c);
       if (col.type === "select") return pickEditor(r, c, seed);
@@ -734,6 +734,22 @@
         else if (e.key === "Enter" && !(long && (e.altKey || e.shiftKey))) { e.preventDefault(); done(e.shiftKey ? "up" : "down"); }
         else if (e.key === "Tab") { e.preventDefault(); done(e.shiftKey ? "left" : "right"); } };
       el.onblur = () => setTimeout(() => done(), 0);
+    }
+    // v8.16 (Kyle, Tue 15 Dec 2026: clicking a read-only list cell "doesn't show more offers or open up into anything"): a cell that
+    // can't be changed opens a read-only box with its whole value (every tag, the full text); Esc, a click outside or Enter closes it.
+    function peekCell(r, c){
+      const col = vc[c], row = vis[r], v = val(col, row);
+      if (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) || col.type === "check") return false;
+      scrollTo(r, c);
+      const el = document.createElement("div"); el.className = "sh-peek"; el.tabIndex = -1;
+      const items = Array.isArray(v) ? v : null;
+      el.innerHTML = `<div class="sh-peek-h">${esc(col.label)}${items ? ` <small>${items.length}</small>` : ""} <span class="muted">· read-only</span></div>`
+        + (items ? `<div class="sh-peek-b">${items.map(x => `<span class="sh-chip">${esc(x)}</span>`).join("")}</div>` : `<div class="sh-peek-b sh-peek-t">${esc(text(col, row))}</div>`);
+      editing = { r, c, el, wide: Math.max(ws[c], 320) }; $sc.appendChild(el); placeEditor(); el.style.width = Math.max(ws[c], 320) + "px"; el.focus({ preventScroll:true });
+      const done = () => { if (!editing || editing.el !== el) return; editing = null; el.remove(); $sc.focus({ preventScroll:true }); paint(); };
+      el.onkeydown = e => { e.stopPropagation(); if (["Escape", "Enter", "Tab"].includes(e.key)) { e.preventDefault(); done(); } };
+      el.onblur = () => setTimeout(done, 0);
+      return true;
     }
     function pickEditor(r, c, seed){
       const col = vc[c], row = vis[r], o = opts(col), cur = val(col, row);
@@ -850,7 +866,7 @@
     $sc.addEventListener("mousedown", e => {
       if (e.button !== 0) return;
       const t = e.target;
-      if (t.closest(".sh-ed,.sh-pick")) return;
+      if (t.closest(".sh-ed,.sh-pick,.sh-peek")) return;
       if (t.closest(".sh-rz")) return startResize(e, +t.closest(".sh-rz").dataset.rz);
       if (t.closest(".sh-hm")) { e.preventDefault(); return colMenu(t.closest(".sh-hm"), +t.closest(".sh-hm").dataset.hm); }
       const h = t.closest(".sh-h[data-hc]"); if (h) return startHeaderDrag(e, +h.dataset.hc);
