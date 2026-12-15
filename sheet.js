@@ -100,6 +100,10 @@
   function create(host, cfg){
     const ac = new AbortController(), sig = { signal: ac.signal };
     const say = cfg.toast || (m => console.log(m));
+    // v8.26 (Workbench II batch 3, Kyle Tue 15 Dec 2026): every sheet gets the one-line toolbar, and every sheet with saved views
+    // gets them as tabs, unless the sheet says compactBar: false / viewTabs: false
+    if (cfg.compactBar === undefined) cfg.compactBar = true;
+    if (cfg.viewTabs === undefined) cfg.viewTabs = !!cfg.views;
     let cols = [], byKey = {}, data = [], vis = [], items = [], itemOf = [], vc = [], xs = [], ws = [], totalW = 0, fz = 0, autoW = {};
     // Row heights: wrapped columns make a row as tall as its longest wrapped text (Kyle, Thu 12 Nov 2026: "Wrap text did
     // not wrap the text"). ih = each item's height, iy = where it starts.
@@ -139,7 +143,7 @@
         // (was 110px, which cut "Gatekeeper", "Opportunity stage" and the like)
         const head = m(String(c.label), "600 12.5px " + fam) + 60;   // room for the menu ▾ and a sort or filter mark
         const cap = c.type === "long" ? 320 : c.type === "url" ? 260 : 300;
-        const w = Math.max(body + 24, Math.min(head, Math.max(body + 24, 190)));
+        const w = Math.max(body + 24, Math.min(head, Math.max(body + 24, 190))) + (c.key === primaryKey() ? 32 : 0);   // v8.26: room for the ↗
         autoW[c.key] = Math.round(Math.max(52, Math.min(cap, w)));
       }
     }
@@ -211,6 +215,9 @@
         if (!x) return true; return { on:d===x, before:d<x, after:d>x }[f.op] ?? true; }
       return true;
     }
+    // cfg.scope(row, view) (v8.26): which rows a tab may show at all (Research: the authors ruled out as traditional show only in
+    // views that filter on them, never on the first tab). The row count under the sheet counts these rows only.
+    let scoped = [];
     function compute(){
       vc = st.order.map(k => byKey[k]).filter(c => c && !st.hidden.includes(c.key));
       fz = Math.min(st.frozen || 0, vc.length);
@@ -220,8 +227,10 @@
       const grp = !srvOn && st.group && byKey[st.group];
       let rows;
       if (srvOn) { rows = data; const sg = JSON.stringify(srvSpec()); if (sg !== srv.sig) { srv.sig = sg; srvFetch(true); } }
-      else rows = data.filter(row => (!q || vc.some(c => text(c, row).toLowerCase().includes(q))) &&
-        (!fl.length || (st.conj === "or" ? fl.some(f => test(f, row)) : fl.every(f => test(f, row)))));
+      else { const cv = cfg.scope ? views.find(v => v.id === viewId) || null : null;
+        scoped = cfg.scope ? data.filter(row => cfg.scope(row, cv)) : data;
+        rows = scoped.filter(row => (!q || vc.some(c => text(c, row).toLowerCase().includes(q))) &&
+        (!fl.length || (st.conj === "or" ? fl.some(f => test(f, row)) : fl.every(f => test(f, row))))); }
       const sorts = srvOn ? [] : [...(grp ? [{ key: st.group, dir: "asc" }] : []), ...st.sort.filter(s => byKey[s.key])];
       if (sorts.length) rows = rows.map((r, i) => [r, i]).sort((A, B) => { for (const s of sorts) { const c = byKey[s.key], a = sortVal(c, A[0]), b = sortVal(c, B[0]);
           if (a === null && b === null) continue; if (a === null) return 1; if (b === null) return -1;
@@ -322,7 +331,8 @@
         <button class="sh-tb ${s?"on":""}" data-t="sort" title="Sort rows">⇅ <span class="lbl">Sort</span>${s?` (${s})`:""}</button>
         <button class="sh-tb ${h?"on":""}" data-t="fields" title="Show, hide and reorder columns${h?` (${h} hidden)`:""}">☰ <span class="lbl">Columns</span></button>
         ${cfg.views && !cfg.viewTabs ? `<button class="sh-tb sh-vbtn ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
-        <button class="sh-tb ${st.group || k || st.mode === "board" ? "on" : ""}" data-t="more" title="More: group, colors, row height, board, find and replace, download, undo, shortcuts" aria-haspopup="menu" aria-label="More tools">…</button><span class="sh-host"></span>`;
+        <button class="sh-tb ${st.group || k || st.mode === "board" ? "on" : ""}" data-t="more" title="More: group, colors, row height, board, find and replace, export, undo" aria-haspopup="menu" aria-label="More tools">…</button><span class="sh-host"></span>
+        <button class="sh-tb sh-exp" data-t="export" title="Export the rows showing: Excel, CSV, or copy for Google Sheets" aria-haspopup="menu">⤓ <span class="lbl">Export</span></button>`;
       } else
       $bar.innerHTML = `<input class="sh-search" type="search" placeholder="Search this sheet" value="${esc(st.q)}" aria-label="Search this sheet">
         <button class="sh-tb ${n?"on":""}" data-t="filter" title="Filter rows">⏷ <span class="lbl">Filter</span>${n?` (${n})`:""}</button>
@@ -335,7 +345,7 @@
         ${cfg.views ? `<button class="sh-tb ${viewId?"on":""}" data-t="views" title="Saved views">★ <span class="lbl">View: ${esc(cur ? cur.name : "Default")}</span> ▾</button>` : ""}
         ${boardCols().length ? `<button class="sh-tb ${st.mode==="board"?"on":""}" data-t="mode" title="Switch between the sheet and a board of cards">${st.mode==="board"?"▦ <span class='lbl'>Sheet</span>":"▥ <span class='lbl'>Board</span>"}</button>` : ""}
         <button class="sh-tb" data-t="find" title="Find and replace (${MOD}+Shift+F)">⌕ <span class="lbl">Find &amp; replace</span></button>
-        <button class="sh-tb" data-t="export" title="Download">⤓ <span class="lbl">Download</span></button>
+        <button class="sh-tb" data-t="export" title="Export the rows showing">⤓ <span class="lbl">Export</span></button>
         <span class="sh-sep"></span>
         <button class="sh-tb" data-t="undo" title="Undo (${MOD}+Z)" ${undo.length?"":"disabled"} aria-label="Undo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
         <button class="sh-tb" data-t="redo" title="Redo (${MOD}+Shift+Z)" ${redo.length?"":"disabled"} aria-label="Redo"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
@@ -446,7 +456,7 @@
       $vt.hidden = false; $vt.classList.add("one");
       const tabs = tabList(), cur = views.find(v => v.id === viewId), extra = cur && !tabs.includes(cur) ? cur : null;
       const tab = (v, tmp) => `<span class="sh-vtw${v.id === viewId ? " on" : ""}${tmp ? " tmp" : ""}" ${tmp ? "" : 'draggable="true"'} data-vw="${esc(v.id)}"><button class="sh-vt" role="tab" data-vt="${esc(v.id)}" aria-selected="${v.id === viewId}" title="${esc(vTip(v))}${tmp ? " · not one of your tabs" : ""}">${esc(v.name)}</button>${v.id === viewId ? `<button class="sh-vm" data-vm="${esc(v.id)}" title="View options" aria-label="Options for ${esc(v.name)}">⋯</button>` : ""}</span>`;
-      $vt.innerHTML = [`<button class="sh-vt" role="tab" data-vt="" aria-selected="${!viewId}">${esc(cfg.allLabel || "Default")}</button>`,
+      $vt.innerHTML = [`<button class="sh-vt" role="tab" data-vt="" aria-selected="${!viewId}">${esc(cfg.allLabel || "All rows")}</button>`,
         ...tabs.map(v => tab(v)), extra ? tab(extra, true) : "",
         `<button class="sh-vt more" data-vall title="Every saved view: search, open, or star one to make it a tab">All views (${views.length}) ▾</button>`,
         `<button class="sh-vt add" data-vadd title="Save the current filters and columns as a new view">+ view</button>`].join("");
@@ -465,19 +475,24 @@
           try { await cfg.views.order(ids); await loadViews(); say("Tab order saved."); } catch (err) { say("Couldn't save the order: " + err.message); } };
       });
       $vt.querySelector("[data-vall]").onclick = e => allViewsPop(e.currentTarget);
-      $vt.querySelector("[data-vadd]").onclick = e => pop(e.target, `<h4>Save as a new view</h4><div class="pane"><input type="text" data-n placeholder="Name, e.g. Agency to qualify"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><button class="btn sm primary" data-a="new">Save view</button></div>`, p => {
+      $vt.querySelector("[data-vadd]").onclick = e => addViewPop(e.target);
+      $vt.querySelector(".sh-vtw.on, .sh-vt[aria-selected=\"true\"]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    // v8.26 (Workbench II batch 3, PDF p. 30): "Save this layout and its filters", a name, Share, Save view
+    function addViewPop(at){
+      pop(at, `<h4>Save as a new view</h4><div class="pane"><label class="sh-lab" for="sh-vn-${esc(cfg.id || "x")}">Save this layout and its filters</label><input type="text" id="sh-vn-${esc(cfg.id || "x")}" data-n placeholder="Name, e.g. Agency to qualify"><label class="chk"><input type="checkbox" data-sh> Share it with the team</label><div class="row"><button class="btn sm primary" data-a="new">Save view</button></div></div>`, p => {
         let busy = false;   // v8.09 (Fable test F6): a double-click made two views
         const go = async () => { const name = p.querySelector("[data-n]").value.trim(); if (!name) return p.querySelector("[data-n]").focus();
           if (busy) return; busy = true; const btn = p.querySelector('[data-a="new"]'); btn.disabled = true;
           try { const v = await cfg.views.save({ name, shared: p.querySelector("[data-sh]").checked, state: viewSnap() }); closePop(); if (!viewId) defSt = { ...snap(), filters: [], conj: "and" }; viewId = v.id; await loadViews(); save(); say(`Saved the "${name}" view. It's one of your tabs.`); } catch (err) { busy = false; btn.disabled = false; say("Couldn't save the view: " + err.message); } };
         p.querySelector('[data-a="new"]').onclick = go; p.querySelector("[data-n]").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); go(); } }; setTimeout(() => p.querySelector("[data-n]").focus(), 0); });
-      $vt.querySelector(".sh-vtw.on, .sh-vt[aria-selected=\"true\"]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
     function allViewsPop(b){
       const groupOf = v => v.seed_key || v.shared && !v.mine ? (v.grp || (v.seed_key ? "Team views" : "Shared by teammates")) : v.grp || "My views";
       const order = g => g === "My views" ? 2 : g === "Shared by teammates" ? 1 : 0;
-      pop(b, `<h4>All views</h4><div class="pane"><input type="search" data-q placeholder="Find a view"></div><div data-list class="sh-vlist"></div>
-        <p class="hint" style="margin:6px 4px 0">★ makes a view one of your tabs. Click a name to open it.</p>`, (p, place) => {
+      pop(b, `<h4>Saved views</h4><div class="pane"><input type="search" data-q placeholder="Find a view" aria-label="Find a view"></div><div data-list class="sh-vlist"></div>
+        <p class="hint" style="margin:6px 8px 0">★ makes a view one of your tabs. Click a name to open it.</p><hr><button class="mi sh-vnew" data-vnew>+ Save this layout as a new view</button>`, (p, place) => {
+        p.querySelector("[data-vnew]").onclick = () => addViewPop(b);
         const draw = () => { const q = p.querySelector("[data-q]").value.trim().toLowerCase(), hit = views.filter(v => !q || v.name.toLowerCase().includes(q) || (v.grp || "").toLowerCase().includes(q));
           const groups = [...new Set(hit.map(groupOf))].sort((a, c) => order(a) - order(c) || a.localeCompare(c));
           p.querySelector("[data-list]").innerHTML = groups.map(g => `<div class="sh-vgh">${esc(g)}</div>${hit.filter(v => groupOf(v) === g).sort((a, c) => (a.position ?? 999) - (c.position ?? 999) || a.name.localeCompare(c.name)).map(v =>
@@ -531,7 +546,7 @@
       const items = [!srvOn && ["group", `▤ Group${st.group && byKey[st.group] ? `: ${esc(byKey[st.group].label)}` : ""}`], ["colors", `◐ Colors${k ? ` (${k})` : ""}`],
         ["height", `↕ Row height: ${HEIGHT_NAMES[st.rowH] || "standard"}`],
         boardCols().length && !srvOn && ["mode", st.mode === "board" ? "▦ Back to the sheet" : "▥ Board (cards in lanes)"],
-        !srvOn && ["find", `⌕ Find &amp; replace <kbd>${MOD}+Shift+F</kbd>`], ["export", "⤓ Download"],
+        !srvOn && ["find", `⌕ Find &amp; replace <kbd>${MOD}+Shift+F</kbd>`], ["export", "⤓ Export"],
         ["undo", `↶ Undo <kbd>${MOD}+Z</kbd>`, !undo.length], ["redo", `↷ Redo <kbd>${MOD}+Shift+Z</kbd>`, !redo.length]].filter(Boolean);
       pop(b, items.map(([t, l, off]) => `<button class="mi" data-mt="${t}" ${off ? "disabled" : ""}>${l}</button>`).join(""), p => {
         p.querySelectorAll("[data-mt]").forEach(x => x.onclick = () => { const t = x.dataset.mt; closePop(); ACT[t](b); }); });
@@ -550,7 +565,7 @@
         $bulk.hidden = !n; if (!n) return;
         const rows = selectedRows(), offOf = b => b.off ? b.off(rows) || "" : "";
         const L = bulkList();
-        $bulk.innerHTML = `<b>${n.toLocaleString()} row${n>1?"s":""} selected</b>
+        $bulk.innerHTML = `<b class="sh-bn">${n.toLocaleString()} selected</b>
           ${L.map((b,i) => { if (b.toggle) return `<label class="sh-tog"><input type="checkbox" data-bt="${i}" ${b.toggle.get() ? "checked" : ""}> ${esc(b.toggle.label(rows))}</label>`;   // v7.37: a choice that goes with the button before it
             const why = offOf(b); return `<button class="btn sm ${i===0?"primary":""}" data-bh="${i}" ${why ? `aria-disabled="true" title="${esc(why)}"` : b.tip ? `title="${esc(b.tip)}"` : ""}>${esc(b.label)}</button>`; }).join("")}
           <button class="btn sm" data-b="clear">Clear selection</button>`;
@@ -562,11 +577,12 @@
       }
       $bulk.hidden = !n; if (!n) return;
       const every = srvOn && n === data.length && (srv.total || 0) > data.length, all = allOn();
-      $bulk.innerHTML = `<b>${all ? `All ${srv.total.toLocaleString()} selected` : `${n.toLocaleString()} row${n>1?"s":""} selected`}</b>
+      // v8.26 (Workbench II batch 3, PDF p. 21): the count says its scope: the rows ticked here, or every row that matches
+      $bulk.innerHTML = `<b class="sh-bn">${all ? `All ${srv.total.toLocaleString()} matching selected` : `${n.toLocaleString()} selected`}</b>${srvOn && !all && (srv.total || 0) > n ? `<span class="sh-bscope">of ${srv.total.toLocaleString()} matching</span>` : ""}
         ${every && !all ? `<button class="btn sm" data-b="allm">Select all ${srv.total.toLocaleString()} that match</button>` : ""}
         ${bulkList().map((b,i) => `<button class="btn sm ${i===0?"primary":""}" data-bh="${i}">${esc(b.label)}</button>`).join("")}
         ${cols.some(c => c.editable && c.bulkSet !== false) ? `<button class="btn sm" data-b="set">Change a field for all ${n}</button>` : ""}
-        <button class="btn sm" data-b="copy">Copy rows</button><button class="btn sm" data-b="export">Download these rows</button>
+        <button class="btn sm" data-b="copy">Copy rows</button><button class="btn sm" data-b="export">Export selected</button>
         <button class="btn sm" data-b="clear">Clear selection</button>`;
       $bulk.querySelector('[data-b="set"]')?.addEventListener("click", e => setFieldPop(e.target));
       $bulk.querySelector('[data-b="allm"]')?.addEventListener("click", () => { srv.allSig = srv.sig; paint(); });
@@ -649,6 +665,15 @@
     const ready = f => byKey[f.key] && (noValue(f.op) || (Array.isArray(f.value) ? f.value.length : f.value !== "" && f.value !== undefined && f.value !== null));
     function colorOf(row, where){ for (const k of st.colors) { if (!ready(k)) continue; if ((k.where || "row") !== where.w || (where.w === "cell" && k.key !== where.key)) continue; if (test(k, row)) return "k-" + k.color; } return ""; }
 
+    // v8.26 (Workbench II batch 3; the brief's "Record opening"): the primary field (the name) carries a quiet ↗ that opens the
+    // record, always visible and reachable with Tab. It does what double-clicking the name does (Kyle's decision, kept): the docked
+    // pane on a sheet with one, otherwise the host's onOpen. Clicking the cell itself still only selects it, so editing a name never
+    // opens the record by accident. cfg.openArrow: false turns it off.
+    const primaryKey = () => cfg.openArrow === false || !(cfg.dock || cfg.onOpen) ? null : (cfg.openKey || cfg.columns[0]?.key || null);
+    const openWord = cfg.dock ? "Open the record" : (cfg.openLabel || "Open the full record");
+    const OR_SVG = `<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11 11 5"/><path d="M6 5h5v5"/></svg>`;
+    function openRec(r){ const row = vis[r]; if (!row) return; window.getSelection?.()?.removeAllRanges();
+      if (cfg.dock) { const ci = vc.findIndex(c => c.key === primaryKey()); select(r, Math.max(0, ci)); openDrawer(row); } else cfg.onOpen?.(row); }
     function paint(){ cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }
     function draw(){
       if (!root.isConnected) return destroy();
@@ -656,7 +681,7 @@
       const rh = RH(), top = Math.max(0, $sc.scrollTop - HEAD), h = $sc.clientHeight || 600;
       const i0 = Math.max(0, itemAt(top) - 6), i1 = Math.min(items.length, itemAt(top + h) + 7);
       $body.style.height = bodyH + "px"; $body.style.width = totalW + "px";
-      const bx = box(), q = st.q.trim(), fb = fill && fillBox(), out = [];
+      const bx = box(), q = st.q.trim(), fb = fill && fillBox(), out = [], pk = primaryKey();
       for (let ii = i0; ii < i1; ii++) {
         const it = items[ii], y = iy[ii], rh = ih[ii];
         if (it.type === "g") { out.push(`<div class="sh-grp" data-g="${esc(it.label)}" style="top:${y}px;height:${rh}px;width:${totalW}px"><span>${st.collapsed.includes(it.label)?"▸":"▾"} ${esc(it.col.label)}: ${esc(it.label)} <small>${it.n.toLocaleString()}</small></span></div>`); continue; }
@@ -673,11 +698,12 @@
           const note = cfg.cellTip?.(row, c) || "";
           const tip = [note, was !== undefined ? `Was: ${was === "" || was === null || was === undefined ? "(empty)" : Array.isArray(was) ? was.join(", ") : was}` : text(c, row)].filter(Boolean).join("\n");
           const handle = bx && r === bx.r1 && i === bx.c1 && !editing ? `<i class="sh-fh" data-fh title="Drag to fill"></i>` : "";
-          cells += `<div class="${cls}" data-r="${r}" data-c="${i}" role="gridcell" style="width:${ws[i]}px;height:${rh}px;${i<fz?`left:${xs[i]}px;`:""}" title="${esc(String(tip).slice(0, 400))}"><span class="sh-t">${display(c, row, q)}</span>${handle}</div>`;
+          const orec = c.key === pk ? `<button type="button" class="sh-or" data-orec="${r}" aria-label="${esc(openWord)}: ${esc(text(c, row) || "this row")}" title="${esc(openWord)} (or double-click the name)">${OR_SVG}</button>` : "";
+          cells += `<div class="${cls}${orec ? " sh-pc" : ""}" data-r="${r}" data-c="${i}" role="gridcell" style="width:${ws[i]}px;height:${rh}px;${i<fz?`left:${xs[i]}px;`:""}" title="${esc(String(tip).slice(0, 400))}"><span class="sh-t">${display(c, row, q)}</span>${orec}${handle}</div>`;
         });
         out.push(`<div class="sh-row ${r % 2 ? "z" : ""} ${rc}" data-ri="${r}" style="top:${y}px;height:${rh}px;width:${totalW}px">${cells}</div>`);
       }
-      const anyF = st.q.trim() || st.filters.some(ready), noMatch = srvOn ? anyF : data.length;
+      const anyF = st.q.trim() || st.filters.some(ready), noMatch = srvOn ? anyF : scoped.length;
       $body.innerHTML = out.join("") || (srvOn && srv.loading ? `<div class="sh-empty">Loading…</div>` : noMatch ? `<div class="sh-empty">No rows match. <button class="btn sm" data-clearall>Clear the search and filters</button></div>` : `<div class="sh-empty">${esc(cfg.empty || "Nothing here yet.")}</div>`);
       $body.querySelector("[data-clearall]")?.addEventListener("click", () => { st.q = ""; st.filters = []; full(); save(); });
       header(); summary(); bulkBar(); statusBar();
@@ -693,7 +719,7 @@
       } else if (sel && vc[sel.a.c] && vis[sel.a.r]) selTxt = `${esc(vc[sel.a.c].label)}${canEditCell(vc[sel.a.c], vis[sel.a.r]) ? "" : " (read-only)"}`;
       const vl = viewLabel(); if (vl !== lastLabel) { lastLabel = vl; cfg.onView?.(vl); }
       // v7.9 (Kyle, Wed 2 Dec 2026: "Maybe Total Rows - 21?"): the bar under the grid gives the row count, not the view's name again.
-      const shownN = vis.length, totalN = data.length, rowsTxt = srvOn ? (srv.total === null || srv.resetting ? "Loading…" : `Total rows: ${srv.total.toLocaleString()}`)
+      const shownN = vis.length, totalN = scoped.length, rowsTxt = srvOn ? (srv.total === null || srv.resetting ? "Loading…" : `Total rows: ${srv.total.toLocaleString()}`)
         : shownN !== totalN ? `Rows: ${shownN.toLocaleString()} of ${totalN.toLocaleString()}` : `Total rows: ${totalN.toLocaleString()}`;
       $status.innerHTML = `<span class="sh-vname">${rowsTxt}</span>${selTxt ? `<span>${selTxt}</span>` : ""}<span class="sh-saving ${statusErr?"err":""}">${busy ? "Saving…" : esc(statusMsg)}</span>`;
     }
@@ -717,7 +743,7 @@
       if (!s) s = cfg.allLabel || cfg.label || "All rows";
       return s.length > 70 ? s.slice(0, 68) + "…" : s;
     }
-    function viewLabel(){ if (srvOn) return `${describeView()} · ${srv.total === null ? "…" : srv.total.toLocaleString()}`; const shown = vis.length, total = data.length; return `${describeView()} · ${shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}`; }
+    function viewLabel(){ if (srvOn) return `${describeView()} · ${srv.total === null ? "…" : srv.total.toLocaleString()}`; const shown = vis.length, total = scoped.length; return `${describeView()} · ${shown !== total ? `${shown.toLocaleString()} of ${total.toLocaleString()}` : total.toLocaleString()}`; }
     function full(){ compute(); toolbar(); if (st.mode === "board") { $sc.hidden = true; $board.hidden = false; drawBoard(); statusBar(); } else { $sc.hidden = false; $board.hidden = true; draw(); } }
 
     // ---------- Edits ----------
@@ -986,6 +1012,7 @@
         else cb.checked ? rowSel.add(k) : rowSel.delete(k); lastTick = r; paint(); return; }
       if (e.target.closest("[data-all]")) { const on = e.target.checked; vis.forEach(r => on ? rowSel.add(rk(r)) : rowSel.delete(rk(r))); paint(); return; }
       const x = e.target.closest("[data-x]"); if (x) { openDrawer(vis[+x.dataset.x]); return; }
+      const o = e.target.closest("[data-orec]"); if (o) { e.preventDefault(); e.stopPropagation(); openRec(+o.dataset.orec); return; }
     }, sig);
     $sc.addEventListener("contextmenu", e => {
       const h = e.target.closest(".sh-h[data-hc]");   // right-click a heading: the column menu (wrap text, fit width, sort…)
@@ -1159,9 +1186,18 @@
         p.querySelectorAll("[data-all]").forEach(x => x.onclick = () => { st.collapsed = x.dataset.all === "1" ? [...new Set(data.map(r => text(byKey[st.group], r) || "(empty)"))] : []; compute(); paint(); save(); });
       });
     }
+    // v8.26 (Workbench II batch 3, PDF p. 19 "Columns & display"): row height and colours sit at the top of Columns, one click
+    // each (they stay under "…" too). Hide/show, order (drag), widths (drag a heading's edge), frozen (a heading's menu) as before.
+    const RH_SEG = [["compact","Compact"],["short","Standard"],["medium","Roomy"],["tall","Tall"],["xtall","Extra tall"]];
+    const vsBlock = () => `<div class="sh-vs"><div class="sh-cl-h">Row height</div><div class="sh-seg" role="group" aria-label="Row height">${RH_SEG.map(([h, l]) =>
+        `<button type="button" data-rh="${h}" aria-pressed="${st.rowH === h}">${l}</button>`).join("")}</div>
+      <button type="button" class="sh-vsc" data-vcol>◐ Colour rules${st.colors.length ? ` (${st.colors.length})` : ""} <span class="hint">colour rows or cells by a rule</span></button></div><div class="sh-cl-h">Visible fields</div>`;
+    const vsWire = p => { p.querySelectorAll("[data-rh]").forEach(x => x.onclick = () => { st.rowH = x.dataset.rh; compute(); paint(); toolbar(); save();
+        p.querySelectorAll("[data-rh]").forEach(y => y.setAttribute("aria-pressed", String(y === x))); });
+      p.querySelector("[data-vcol]").onclick = () => { closePop(); colorsPop(anchor("colors")); }; };
     function fieldsPop(b){
       if (grouped()) return fieldsPopGrouped(b);
-      pop(b, `<h4>Columns</h4><div class="pane"><input type="text" data-q placeholder="Find a column"><div class="row"><button class="btn sm" data-show>Show all</button><button class="btn sm" data-hide>Hide all</button></div><div class="opts fl" style="max-height:340px"></div></div>`, (p, place) => {
+      pop(b, `<h4>Columns &amp; display</h4><div class="pane">${vsBlock()}<input type="text" data-q placeholder="Find a column" aria-label="Find a column"><div class="row"><button class="btn sm" data-show>Show all</button><button class="btn sm" data-hide>Hide all</button></div><div class="opts fl" style="max-height:340px"></div></div>`, (p, place) => {
         const draw = () => { const q = p.querySelector("[data-q]").value.toLowerCase(); const el = p.querySelector(".fl");
           const hitc = st.order.map(k => byKey[k]).filter(c => c && c.label.toLowerCase().includes(q)), oldc = hitc.filter(c => c.retired);
           el.innerHTML = [...hitc.filter(c => !c.retired), ...oldc].map(c => `${c === oldc[0] ? `<div class="sh-fgh">${RETIRED} (old fields)</div>` : ""}<label class="chk" draggable="true" data-k="${esc(c.key)}"><span style="cursor:grab;color:var(--muted)">⠿</span><input type="checkbox" ${st.hidden.includes(c.key)?"":"checked"}> ${esc(c.label)}${c.editable?"":` <span class="hint">read-only</span>`}</label>`).join("");
@@ -1170,7 +1206,7 @@
             l.ondragstart = e => e.dataTransfer.setData("text/x-col", k); l.ondragover = e => e.preventDefault();
             l.ondrop = e => { e.preventDefault(); const from = e.dataTransfer.getData("text/x-col"); if (!from || from === k) return; const o = st.order.filter(x => x !== from); o.splice(o.indexOf(k), 0, from); st.order = o; full(); save(); draw(); }; });
           place(); };
-        p.querySelector("[data-q]").oninput = draw;
+        p.querySelector("[data-q]").oninput = draw; vsWire(p);
         p.querySelector("[data-show]").onclick = () => { st.hidden = []; full(); save(); draw(); };
         p.querySelector("[data-hide]").onclick = () => { st.hidden = cols.slice(1).map(c => c.key); full(); save(); draw(); };
         draw(); });
@@ -1178,7 +1214,7 @@
     // v7.74: grouped like HubSpot's "Choose which columns you see": search, every field under its group to tick, and the shown
     // columns in their order on the right (drag to reorder, × to hide).
     function fieldsPopGrouped(b){
-      pop(b, `<h4>Columns</h4><div class="pane"><input type="search" data-q placeholder="Search columns" aria-label="Search columns"><div class="sh-cols2"><div><div class="sh-cl-h">All columns</div><div class="opts sh-fl" data-all style="max-height:360px"></div></div><div><div class="sh-cl-h">Shown <span data-n></span></div><div class="opts" data-shown style="max-height:360px"></div><div class="row"><button class="btn sm" data-hide>Hide all</button></div></div></div></div>`, (p, place) => {
+      pop(b, `<h4>Columns &amp; display</h4><div class="pane">${vsBlock()}<input type="search" data-q placeholder="Search columns" aria-label="Search columns"><div class="sh-cols2"><div><div class="sh-cl-h">All columns</div><div class="opts sh-fl" data-all style="max-height:360px"></div></div><div><div class="sh-cl-h">Shown <span data-n></span></div><div class="opts" data-shown style="max-height:360px"></div><div class="row"><button class="btn sm" data-hide>Hide all</button></div></div></div></div>`, (p, place) => {
         const draw = () => { const q = p.querySelector("[data-q]").value.trim().toLowerCase(), hit = c => !q || c.label.toLowerCase().includes(q) || (c.group || "").toLowerCase().includes(q);
           p.querySelector("[data-all]").innerHTML = inGroups(cols.filter(hit)).map(([g, l]) => `<div class="sh-fgh">${esc(g)}</div>${l.map(c => `<label class="chk" data-k="${esc(c.key)}"><input type="checkbox" ${st.hidden.includes(c.key)?"":"checked"} ${c === cols[0] ? "disabled" : ""}> ${esc(c.label)}</label>`).join("")}`).join("") || `<p class="hint">No column matches.</p>`;
           const shown = st.order.map(k => byKey[k]).filter(c => c && !st.hidden.includes(c.key));
@@ -1190,7 +1226,7 @@
             l.ondragstart = e => e.dataTransfer.setData("text/x-col", k); l.ondragover = e => e.preventDefault();
             l.ondrop = e => { e.preventDefault(); const from = e.dataTransfer.getData("text/x-col"); if (!from || from === k) return; const o = st.order.filter(x => x !== from); o.splice(o.indexOf(k), 0, from); st.order = o; full(); save(); draw(); }; });
           place(); };
-        p.querySelector("[data-q]").oninput = draw;
+        p.querySelector("[data-q]").oninput = draw; vsWire(p);
         p.querySelector("[data-hide]").onclick = () => { st.hidden = cols.slice(1).map(c => c.key); full(); save(); draw(); };
         draw(); setTimeout(() => p.querySelector("[data-q]").focus(), 0); });
     }
@@ -1274,7 +1310,7 @@
     function exportPop(b, onlySel){
       const viaSrv = srvOn && (allOn() || (!onlySel && !rowSel.size));
       const pick = onlySel || rowSel.size ? selectedRows() : vis, n = viaSrv ? (srv.total ?? pick.length) : pick.length, name = (cfg.fileName || cfg.id || "sheet").replace(/[^\w\- ]+/g, "");
-      pop(b, `<h4>Download ${n.toLocaleString()} ${!viaSrv && (onlySel || rowSel.size) ? "selected" : allOn() ? "selected" : "matching"} rows</h4><button class="mi" data-x="xlsx">Excel file (.xlsx)</button><button class="mi" data-x="csv">CSV file (.csv)</button><button class="mi" data-x="copy">Copy to paste into Google Sheets</button><p class="hint" style="padding:4px 10px">Only the columns showing, in this order.</p>`, p => {
+      pop(b, `<h4>Export ${n.toLocaleString()} ${!viaSrv && (onlySel || rowSel.size) ? "selected" : allOn() ? "selected" : "matching"} rows</h4><button class="mi" data-x="xlsx">Excel file (.xlsx)</button><button class="mi" data-x="csv">CSV file (.csv)</button><button class="mi" data-x="copy">Copy to paste into Google Sheets</button><p class="hint" style="padding:4px 10px">Only the columns showing, in this order.</p>`, p => {
         p.querySelectorAll("[data-x]").forEach(x => x.onclick = async () => { closePop(); let rows0 = pick;
           if (viaSrv) { try { rows0 = await srvAll(vc.map(c => c.key)); } catch (e) { say("Couldn't get the rows: " + (e.message || e)); return; } }
           const rows = rows0, n = rows.length, aoa = [vc.map(c => c.label), ...rows.map(r => vc.map(c => text(c, r)))];
@@ -1336,7 +1372,7 @@
     let startDone = false;
     async function loadViews(){ if (!cfg.views) return; try { views = await cfg.views.list(); } catch { views = []; }
       if (cfg.startView && !startDone) { startDone = true; if (views.some(v => v.id === cfg.startView)) { if (viewId !== cfg.startView) useView(cfg.startView); } }
-      toolbar(); statusBar(); }
+      if (cfg.scope) full(); else { toolbar(); statusBar(); } }
     function viewsPop(b){
       const cur = views.find(v => v.id === viewId), mine = v => v.mine;
       pop(b, `<h4>Saved views</h4>

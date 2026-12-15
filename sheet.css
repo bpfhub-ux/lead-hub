@@ -274,3 +274,58 @@ kbd{font:500 12px/1 var(--mono);padding:3px 5px;border:1px solid var(--line);bor
 .sh-vrow .mi{flex:1}
 .sh-star{border:0;background:none;cursor:pointer;font-size:16px;color:var(--muted);padding:2px 6px;line-height:1}
 .sh-star.on{color:var(--warn,#d4a017)}
+
+/* v8.26 Workbench II batch 3 (Kyle, Tue 15 Dec 2026): sheets like the mockup (PDF pp. 8, 19, 21, 30), on the batch-2 tokens */
+/* view tabs: plain words with a purple underline on the open one */
+.sh-vtabs{gap:18px;padding:0 14px;align-items:stretch}
+.sh-vt,.sh-vtw.on .sh-vt{border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:11px 1px 9px;margin-bottom:-1px;font-size:13.5px;font-weight:500;color:var(--muted)}
+.sh-vt:hover{background:none;color:var(--ink)}
+.sh-vt[aria-selected="true"],.sh-vtw.on .sh-vt[aria-selected="true"]{background:none;color:var(--accent);font-weight:600;border-bottom-color:var(--accent)}
+.sh-vtw,.sh-vtw.on{background:none;border:0;border-radius:0;margin-bottom:0;align-items:stretch;gap:2px}
+.sh-vm{padding:0 2px;align-self:center;border-radius:5px}
+.sh-vm:hover,.sh-vm:focus-visible{background:var(--hover)}
+.sh-vt.more{color:var(--ink);margin-left:6px}
+.sh-vt.add{color:var(--accent)}
+.sh-vtw.dropl{box-shadow:inset 2px 0 0 var(--accent)} .sh-vtw.dropr{box-shadow:inset -2px 0 0 var(--accent)}
+/* one-line toolbar: outlined buttons, Export at the right */
+.sh-bar.compact{gap:6px;padding:9px 12px}
+.sh-bar.compact .sh-tb{border-color:var(--line);background:var(--panel)}
+.sh-bar.compact .sh-tb:hover{background:var(--hover)}
+.sh-bar.compact .sh-tb.on{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
+.sh-bar .sh-exp{margin-left:auto;flex:none}
+.sh-bar .sh-host:not(:empty) + .sh-exp{margin-left:6px}
+.sh-bar.compact .sh-host:not(:empty){margin-left:auto}
+/* the open-record control on the name: always there, quiet until pointed at or focused */
+.sh-c.sh-pc{padding-right:4px}
+.sh-or{flex:none;margin-left:auto;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--accent);opacity:.55;cursor:pointer;padding:0}
+.sh-or:hover,.sh-or:focus-visible{opacity:1;background:var(--accent-soft)}
+.sh-or:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.sh-row:hover .sh-or{opacity:.85}
+/* pop-ups: a title in sentence case, roomier rows, the tokens' controls */
+.sh-pop{padding:8px;border-radius:12px;box-shadow:0 18px 44px rgba(17,20,45,.16),0 2px 6px rgba(17,20,45,.06);font-size:13.5px;min-width:240px}
+.sh-pop h4{margin:6px 8px 10px;font:600 15px/1.3 var(--body);text-transform:none;letter-spacing:0;color:var(--ink)}
+.sh-pop h4 .hint{font-weight:500;font-size:12.5px}
+.sh-pop .mi{padding:7px 10px;border-radius:7px}
+.sh-pop .mi:hover,.sh-pop .mi:focus{background:var(--hover)}
+.sh-pop .chk:hover{background:var(--hover)}
+.sh-pop select,.sh-pop input[type=text],.sh-pop input[type=number],.sh-pop input[type=date],.sh-pop input[type=search],.sh-pop input:not([type]){min-height:var(--ctl-h);padding:0 10px;border:1px solid var(--line);border-radius:var(--ctl-r);background:var(--panel);font:inherit;color:inherit}
+.sh-pop select:focus,.sh-pop input:focus{outline:2px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:0;border-color:var(--accent)}
+.sh-pop input[type=checkbox]{accent-color:var(--accent);width:15px;height:15px}
+.sh-pop .opts,.sh-pop .sh-fl{border-color:var(--line);border-radius:9px}
+.sh-pop .sh-fgh,.sh-vgh,.sh-pop .sh-cl-h{font:600 11.5px/1.2 var(--body);text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.sh-pop .sh-cl-h{margin:6px 2px 6px}
+.sh-pop .sh-lab{font-size:13px;color:var(--muted)}
+.sh-pop .sh-vnew{color:var(--accent);font-weight:500}
+/* Columns & display: row height and colour rules on top */
+.sh-vs{display:flex;flex-direction:column;gap:6px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.sh-seg{display:flex;flex-wrap:wrap;gap:6px}
+.sh-seg button{min-height:30px;padding:0 11px;border:1px solid var(--line);border-radius:var(--ctl-r);background:var(--panel);color:var(--ink);font:500 13px/1 var(--body);cursor:pointer}
+.sh-seg button:hover{background:var(--hover)}
+.sh-seg button[aria-pressed="true"]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,var(--line));color:var(--accent);font-weight:600}
+.sh-vsc{display:flex;align-items:baseline;gap:8px;width:100%;border:0;background:none;padding:6px 2px;border-radius:7px;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+.sh-vsc:hover{background:var(--hover)}
+/* the selection bar: count in purple, the scope beside it, plain buttons */
+.sh-bulk{gap:8px;padding:8px 12px;font-size:13.5px;background:color-mix(in srgb,var(--accent-soft) 85%,var(--panel));border-bottom:1px solid color-mix(in srgb,var(--accent) 25%,var(--line))}
+.sh-bulk .sh-bn{color:var(--accent);font-weight:600;margin-right:2px}
+.sh-bulk .sh-bscope{color:var(--muted);font-size:13px;margin-right:4px}
+.sh-bulk .btn:not(.primary){background:var(--panel)}
