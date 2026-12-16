@@ -11,6 +11,7 @@
 .hb .brand{flex:1 1 0;min-width:max-content;margin:0;display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink)}
 .hb .brand b{font-family:var(--display);font-weight:700;font-size:19px;letter-spacing:-.03em;white-space:nowrap}
 .hb .logo{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font:700 14px/1 var(--body)}
+.hb img.logo{background:none;display:block;object-fit:contain}
 .hb .hsearch{flex:0 1 560px;max-width:560px;min-width:0}
 .hb .hact{flex:1 1 0;display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:max-content}
 .hbtn{position:relative;display:inline-grid;place-items:center;width:var(--ctl-h);height:var(--ctl-h);border-radius:var(--ctl-r);border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;padding:0;text-decoration:none}

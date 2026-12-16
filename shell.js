@@ -179,7 +179,7 @@
       : `<span role="menuitem" aria-disabled="true">Viewers can't add things</span>`;
     return `<header class="bar gut"><div class="wrap hb">
       <button class="hbtn menu-btn" id="menuBtn" type="button" aria-label="Menu" title="Menu">${icon("menu")}</button>
-      <a class="brand" href="#today" title="Home"><span class="logo" aria-hidden="true">B</span><b>BPF Hub</b></a>
+      <a class="brand" href="#today" title="Home"><img class="logo" src="icon-64.png" alt="" aria-hidden="true"><b>BPF Hub</b></a>
       <div class="hsearch" role="search"><span class="mag" aria-hidden="true">${icon("search")}</span><input id="hsq" type="search" autocomplete="off" spellcheck="false" placeholder="Search or run an action…" aria-label="Search records and actions" role="combobox" aria-controls="hsres" aria-expanded="false" aria-autocomplete="list"><kbd>${kbd}</kbd><div class="hsres" id="hsres" role="listbox" hidden></div></div>
       <div class="hact">
         ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask BPF: ask about the Hub, a customer or a list. Opens beside the Hub in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
