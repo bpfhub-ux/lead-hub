@@ -171,7 +171,7 @@
   // v8.36 Ask BPF (Kyle, Tue 15 Dec 2026: "find a way to make it work in the hub without the api"): the Ask window is a claude.ai
   // artifact that runs Claude on the person's own seat with their own BPF Hub connector (docs/ask-bpf-plan.md). Shown only while
   // the ask_bpf add-on is on and the person hasn't chosen the people-only view.
-  const ASK_URL = "https://claude.ai/artifact/S8QLRQMfGX3s79taYkYVu6";
+  const ASK_URL = "https://claude.ai/cowork/project/01a2845a-a856-7056-8e55-3fa625f7e41e";  // the Ask Stripe Claude Project itself (Kyle, Thu 17 Dec 2026: "identical in every way"); the old Ask window artifact is retired
   const askOk = () => { try { return !H.aiView("ask_bpf").hide; } catch { return false; } };
   function topbar(){
     const me = H.S.me || {}, kbd = isMac ? "⌘K" : "Ctrl K";
@@ -182,7 +182,7 @@
       <a class="brand" href="#today" title="Home"><img class="logo" src="icon-64.png" alt="" aria-hidden="true"><b>BPF Hub</b></a>
       <div class="hsearch" role="search"><span class="mag" aria-hidden="true">${icon("search")}</span><input id="hsq" type="search" autocomplete="off" spellcheck="false" placeholder="Search or run an action…" aria-label="Search records and actions" role="combobox" aria-controls="hsres" aria-expanded="false" aria-autocomplete="list"><kbd>${kbd}</kbd><div class="hsres" id="hsres" role="listbox" hidden></div></div>
       <div class="hact">
-        ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask Stripe: ask about the Hub, a customer or a list. Opens beside the Hub in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
+        ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask Stripe: ask about the Hub, a customer, a list or the company. Opens the Ask Stripe project in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
         <div class="hm"><button class="hbtn plus" id="hPlus" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New" title="New: task, note, lead…">${icon("plus")}</button>
           <div class="hmenu" role="menu" aria-label="New" hidden>${acts}</div></div>
         <div class="hm" id="hBell"></div>
