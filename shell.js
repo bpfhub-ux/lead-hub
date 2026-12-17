@@ -182,7 +182,7 @@
       <a class="brand" href="#today" title="Home"><img class="logo" src="icon-64.png" alt="" aria-hidden="true"><b>BPF Hub</b></a>
       <div class="hsearch" role="search"><span class="mag" aria-hidden="true">${icon("search")}</span><input id="hsq" type="search" autocomplete="off" spellcheck="false" placeholder="Search or run an action…" aria-label="Search records and actions" role="combobox" aria-controls="hsres" aria-expanded="false" aria-autocomplete="list"><kbd>${kbd}</kbd><div class="hsres" id="hsres" role="listbox" hidden></div></div>
       <div class="hact">
-        ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask BPF: ask about the Hub, a customer or a list. Opens beside the Hub in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
+        ${askOk() ? `<a class="hbtn hask" id="hAsk" href="${ASK_URL}" target="bpf-ask" rel="noopener" title="Ask Stripe: ask about the Hub, a customer or a list. Opens beside the Hub in Claude, as you.">${icon("spark")}<span>Ask</span></a>` : ""}
         <div class="hm"><button class="hbtn plus" id="hPlus" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="New" title="New: task, note, lead…">${icon("plus")}</button>
           <div class="hmenu" role="menu" aria-label="New" hidden>${acts}</div></div>
         <div class="hm" id="hBell"></div>
