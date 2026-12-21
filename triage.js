@@ -138,6 +138,17 @@
       return `<tr><td>${esc(label)}</td><td data-tqf="${esc(k)}" style="${bad ? "box-shadow:inset 0 0 0 2px var(--bad);border-radius:4px;" : ai ? "box-shadow:inset 0 0 0 2px var(--ai-line);border-radius:4px;" : ""}">${shown}${bad ? `<br><small style="color:var(--bad)">${esc(bad)}</small>` : ""}${ff ? `<br><small class="muted">From the imported file ("${esc(ff.col)}"), not checked yet</small>` : ""}${m ? `<br><small class="muted">From ${esc(m.by || "Claude")}${m.at ? ", " + esc(m.at) : ""}: ${esc(m.how || "no source given")}</small>` : ""}</td>
         <td style="width:64px">${E && type !== "check" ? `<button type="button" class="btn sm" data-tqedit="${esc(k)}">Edit</button>` : ""}</td></tr>`;
     }
+    // v8.45 (migration 0499): the best series with its runner-up under it. "Use this instead" swaps the two (swap back to undo);
+    // Check + why when the pick is less certain. The add-on best_series_runner_up off, or the Human view: the best series alone.
+    const ruView = () => B.aiView("best_series_runner_up"), altOf = r => ruView().hide ? "" : (r.f || {}).best_series_alt || "";
+    function bestSeriesRow(r){
+      const f = r.f || {}, m = (r.ai || {}).best_series, best = m && B.aiView("lead_research").hide ? "" : f.best_series || "", alt = best ? altOf(r) : "";
+      const chk = best && !ruView().hide && f.best_series_confidence === "Check", ch = det?.choice;
+      const by = best && !m && ch && ch.to_name === best ? `Chosen by ${S.team[ch.chosen_by] || "a teammate"}, ${B.fmtDate(B.etDate(ch.chosen_at))}` : "";
+      const ring = ruView().cls ? ' style="box-shadow:inset 0 0 0 2px var(--ai-line)"' : "";
+      return `<div><dt>Best series</dt><dd>${best ? `<b>${esc(best)}</b>` : `<span class="muted">Not picked yet</span>`}${chk ? ` <span class="pill t-warn"${ring}>Check</span><br><small class="muted">${esc(f.best_series_confidence_why || "The ranks don't settle it")}</small>` : ""}${by ? `<br><small class="muted">${esc(by)}</small>` : ""}
+          ${alt ? `<div class="tqor">Or: ${esc(alt)}${E ? ` <button type="button" class="btn sm" data-tqswap ${working(r) ? "disabled" : ""} aria-label="${esc(`Use ${alt} as the best series instead of ${best}`)}">Use this instead</button>` : ""}</div>` : ""}</dd><dd></dd></div>`;
+    }
     function summary(r){
       const f = r.f || {}, st = ns(r), cl = clOf(r), g = gate[r.id], p = programOf(r), q = queue(), i = q.findIndex(x => x.id === r.id);
       const flags = [
@@ -163,6 +174,7 @@
         <dl class="tqf">
           <div><dt>Amazon author page</dt><dd>${am ? `<a class="tqurl" href="${B.escU(am)}" target="_blank" rel="noopener noreferrer">${esc(am)}</a>${B.isAmazonSearch(am) ? `<br><small style="color:var(--bad)">Only an Amazon search, not their author page.</small>` : ""}` : `<span class="muted">None on file</span>`}</dd><dd class="tqa">${am ? `<a class="btn sm" href="${B.escU(am)}" target="_blank" rel="noopener noreferrer">${B.isAmazonSearch(am) ? "Amazon search ↗" : "Open ↗"}</a>` : ""}</dd></div>
           <div><dt>Best rank</dt><dd>${b ? `<b>#${n0(b.rank)}</b> ${esc(b.title)}<br><small class="muted">Source: ${esc(b.by || "")}${b.shot ? "'s screenshot, read by Claude" : b.chrome ? "'s Chrome, read by Claude" : ""}${b.on ? " · " + esc(B.fmtDate(b.on)) : ""}</small>` : `<span class="muted">No paid Kindle rank on file</span>`}</dd><dd class="tqa">${rankBtns}</dd></div>
+          ${bestSeriesRow(r)}
           <div><dt>Clear / Look closer</dt><dd>${cl ? `<span class="pill ${cl.clear_status === "Clear" ? "t-good" : "t-warn"}"${clView().cls ? ' style="box-shadow:inset 0 0 0 2px var(--ai-line)"' : ""}>${esc(cl.clear_status)}</span>${(cl.flags || []).length ? " " + cl.flags.map(esc).join(" · ") : ""}${cl.deciding_rank ? `<br><small class="muted">Deciding rank #${n0(cl.deciding_rank)}${cl.deciding_title ? " · " + esc(cl.deciding_title) : ""} · read ${esc(cl.rank_confidence || "")}${cl.near_cut ? ` · within ${esc(cl.margin)}% of the #${n0(cl.near_cut)} cut-off` : ""}</small>` : ""}` : `<span class="muted">${clView().hide ? "Hidden in the Human view" : "No Claude check yet"}</span>`}</dd><dd></dd></div>
           <div><dt>Program</dt><dd><div class="wpprog" role="group" aria-label="Program" data-tqprogs>${B.PROGRAMS.map((x, k) => `<button type="button" class="btn sm" data-tqprog="${esc(x)}" ${E ? "" : "disabled"} aria-pressed="${x === p}">${esc(x)} <kbd>${k + 1}</kbd></button>`).join("")}</div>
             <small class="muted">${esc(progWhy(r))}</small>
@@ -224,6 +236,8 @@
           <section class="wpm" aria-label="Author">${r ? middle(r) : ""}</section>
           <aside class="wpr" aria-label="Ranks and evidence">${r ? right(r) : ""}</aside></div></div></div>`;
       wireHead(); if (r) wire(r);
+      // the swap redraws the card: a keyboard user stays on the button
+      if (Date.now() - swapAt < 4000 && document.activeElement === document.body) main.querySelector("[data-tqswap]")?.focus({ preventScroll: true });
     }
     function wireHead(){
       document.getElementById("tqPick")?.addEventListener("change", e => location.hash = "#vetting" + (e.target.value ? "/" + e.target.value : "") + "?view=queue");
@@ -234,15 +248,16 @@
     }
     async function loadDet(r){
       det = null;
-      const [[ser, bks], ad, pn, sbk, tev, shots, g] = await Promise.all([B.loadBooks({ research_row: r.id }),
+      const [[ser, bks], ad, pn, sbk, tev, shots, ch, g] = await Promise.all([B.loadBooks({ research_row: r.id }),
         sb.from("author_details").select("*").eq("research_row", r.id).order("seq"),
         sb.from("pen_names").select("pen_name,found_by,how,source_url").eq("research_row", r.id),
         sb.from("research_send_backs").select("what_to_fix,sent_at,sent_by,resolved_at").eq("research_row", r.id).order("sent_at", { ascending: false }),
         r.research_status === "Not a fit (trad)" ? sb.from("trad_evidence").select("*").eq("research_row", r.id) : Promise.resolve({ data: [] }),
         sb.from("rank_screenshots").select("storage_path,uploaded_at").eq("research_row", r.id).neq("status", "Failed").order("uploaded_at", { ascending: false }).limit(1),
+        sb.from("best_series_choices").select("to_name,chosen_by,chosen_at").eq("research_row", r.id).order("chosen_at", { ascending: false }).limit(1),
         gate[r.id] ? Promise.resolve(null) : sb.rpc("qualify_row_gate", { p_row: r.id })]);
       if (g) gate[r.id] = g.error ? { err: g.error.message } : (Array.isArray(g.data) ? g.data[0] : g.data) || { gate: "Clear" };
-      return { ser, bks, adets: ad.data || [], pens: pn.data || [], sbs: sbk.data || [], tev: tev.data || [], shot: shots.data?.[0]?.storage_path || null };
+      return { ser, bks, adets: ad.data || [], pens: pn.data || [], sbs: sbk.data || [], tev: tev.data || [], shot: shots.data?.[0]?.storage_path || null, choice: ch.data?.[0] || null };
     }
     async function go(id){
       if (!id) return; curId = id; det = null; draw();
@@ -301,6 +316,17 @@
       if (B.aiOn("qualify_clear")) { const { data: c } = await sb.from("qualify_clear").select("research_row,clear_status,flags,deciding_rank,deciding_title,rank_confidence,near_cut,margin,gate_why,screenshot_path").eq("research_row", r.id).maybeSingle(); if (c) CL[r.id] = c; else delete CL[r.id]; }
       const { data: n } = await sb.from("qualify_status").select("*").eq("research_row", r.id).maybeSingle(); if (n) NS[r.id] = n; };
     const reloadRanks = async r => { const q2 = await loadQueue(listId).catch(() => null); if (q2) { Object.assign(RK, q2.RK); Object.assign(NS, q2.NS); Object.assign(CL, q2.CL); } await refreshRow(r); go(r.id); };
+    let swapAt = 0;
+    async function swapSeries(r){
+      const f = r.f || {}, was = f.best_series; if (S.tqBusy || !altOf(r)) return; S.tqBusy = true;
+      const btn = main.querySelector("[data-tqswap]"); if (btn) { btn.disabled = true; btn.textContent = "Saving…"; }
+      try {
+        const { data, error } = await sb.rpc("qualify_swap_best_series", { p_row: r.id, p_from: was });
+        await refreshRow(r);
+        B.toast(error ? "Couldn't change it: " + error.message : `Best series: ${data?.best_series || (r.f || {}).best_series}. To undo, click Use this instead again.`);
+      } catch (e) { B.toast("Couldn't change it: " + (e?.message || e)); }
+      finally { S.tqBusy = false; swapAt = Date.now(); if (curId === r.id) await go(r.id); }
+    }
     async function setProgram(r, P){
       const cl = (r.f || {}).tier_suggested;
       const why = cl && P !== cl ? await B.askReason(r, P) : null; if (cl && P !== cl && !why) return;
@@ -333,6 +359,7 @@
       A("out")?.addEventListener("click", async () => { const why = await B.pickNotFit(r.name); if (!why || S.tqBusy) return; S.tqBusy = true;
         try { const err = await decide([r], "Not a fit", why, "Triage Disqualify"); if (err) B.toast(err); } finally { S.tqBusy = false; } });
       A("program")?.addEventListener("click", () => { const g = main.querySelector("[data-tqprogs]"); g?.scrollIntoView({ block: "center" }); g?.querySelector("button")?.focus(); B.toast("Pick the program: click it, or press 1, 2 or 3."); });
+      main.querySelector("[data-tqswap]")?.addEventListener("click", () => swapSeries(r));
       main.querySelectorAll("[data-tqprog]").forEach(b => b.onclick = () => setProgram(r, b.dataset.tqprog));
       A("note")?.addEventListener("click", async () => { const v = document.getElementById("tqNote").value.trim(); if (await save(r, { vetting_note: v || null })) B.toast("Note saved"); });
       A("back")?.addEventListener("click", async () => { const v = document.getElementById("tqNote").value.trim();
