@@ -45,16 +45,19 @@
     const all = waiting.filter(r => bn[r.batch]);
     const lists = {}; all.forEach(r => lists[r.batch] = (lists[r.batch] || 0) + 1);
     const rows = all.filter(r => !listId || r.batch === listId), ids = rows.map(r => r.id);
-    const NS = {}, CL = {}, RK = {}, NL = {}, QC = {};
+    const NS = {}, CL = {}, RK = {}, NL = {}, QC = {}, SL = {};
     if (ids.length) {
       const ls = [...new Set(rows.map(r => r.src_lead).filter(Boolean))];
-      const [ns, cl, nl, bks, qcs] = await Promise.all([
+      const [ns, cl, nl, bks, qcs, sl] = await Promise.all([
         B.fetchAllIn(ids, p => sb.from("qualify_status").select("*").in("research_row", p)),
         B.aiOn("qualify_clear") ? B.fetchAllIn(ids, p => sb.from("qualify_clear").select("research_row,clear_status,flags,deciding_rank,deciding_title,rank_confidence,near_cut,margin,gate_why,screenshot_path").in("research_row", p)) : [],
         B.fetchAllIn(ids, p => sb.from("newsletter_signups").select("research_row,status,signup_url,note").in("research_row", p)),
         // v8.04 (Opus test, Slow): each book's ranks come with it (one round trip fewer)
         B.fetchAllIn(ids, p => sb.from("books").select("id,research_row,title,kindle_price,book_ranks(book,kindle_rank,top_category,top_category_rank,seen_on,seen_by,source,source_url)").in("research_row", p)),
-        ls.length ? B.fetchAllIn(ls, p => sb.from("calls").select("lead,starts_at,status").in("lead", p).gte("starts_at", new Date().toISOString())) : []]);
+        ls.length ? B.fetchAllIn(ls, p => sb.from("calls").select("lead,starts_at,status").in("lead", p).gte("starts_at", new Date().toISOString())) : [],
+        // v8.46 (migration 0512, add-on second_look): what the second Claude found
+        B.aiOn("second_look") ? B.fetchAllIn(ids, p => sb.from("second_looks").select("research_row,status,same_person,summary,done_at,second_look_findings(kind,field,value,source_url,why,outcome)").in("research_row", p)) : []]);
+      sl.forEach(x => SL[x.research_row] = x);
       ns.forEach(x => NS[x.research_row] = x); cl.forEach(x => CL[x.research_row] = x); nl.forEach(x => NL[x.research_row] = x);
       const rks = bks.flatMap(b => b.book_ranks || []).sort((a, b) => String(b.seen_on || "").localeCompare(String(a.seen_on || "")));
       const bk = Object.fromEntries(bks.map(x => [x.id, x])), seen = new Set();
@@ -65,14 +68,14 @@
       qcs.filter(c => !/^Canceled/.test(c.status || ""))
         .forEach(c => { if (!QC[c.lead] || c.starts_at < QC[c.lead]) QC[c.lead] = c.starts_at; });
     }
-    return { bn, lists, total: all.length, rows, NS, CL, RK, NL, QC };
+    return { bn, lists, total: all.length, rows, NS, CL, RK, NL, QC, SL };
   }
 
   async function view(listId){
     const sb = B.sb, S = B.S, main = document.getElementById("main"), at = location.hash;
     const [, Q] = await Promise.all([Promise.all([B.teamNames(), B.loadBadMail()]), loadQueue(listId)]);   // v8.04: side by side
     if (location.hash !== at) return;
-    const { bn, NS, CL, RK, NL, QC } = Q, E = B.canEdit();
+    const { bn, NS, CL, RK, NL, QC, SL } = Q, E = B.canEdit();
     const ns = r => (NS[r.id] || {}).next_step || "";
     const clView = () => B.aiView("qualify_clear"), clOf = r => clView().hide ? null : CL[r.id] || null;
     const bestRank = r => (RK[r.id] || []).find(x => !x.free) || null;
@@ -190,12 +193,27 @@
           ${!canApprove ? `<div class="muted" style="font-size:13px">${esc(approveBlock(r))}</div>` : ""}
           ` : `<div class="inline" style="gap:6px"><button type="button" class="btn sm" data-tqa="prev" ${i <= 0 ? "disabled" : ""}>← Previous</button><button type="button" class="btn sm" data-tqa="next" ${i >= q.length - 1 ? "disabled" : ""}>Next →</button></div>`}`;
     }
+    // v8.46 Second look: the summary, what to check, then what it filled in or confirmed. Hidden when the add-on is off or in Human view.
+    function secondLook(r){
+      const k = SL[r.id], V = B.aiView("second_look");
+      if (!k || V.hide) return "";
+      if (k.status !== "Done") return k.status === "Failed" ? `<p class="muted" style="margin:0;font-size:13.5px">Second look: it couldn't finish. Check the links yourself.</p>` : `<p class="muted" style="margin:0;font-size:13.5px">Second look: Claude is still checking this author with Google.</p>`;
+      const F = k.second_look_findings || [], of = o => F.filter(x => x.outcome === o), name = x => ({ email: "Email", website: "Website", facebook: "Facebook", instagram: "Instagram" }[x.field] || x.kind);
+      const src = x => /^https?:/.test(x.source_url || "") ? ` <a href="${B.escU(x.source_url)}" target="_blank" rel="noopener">where ↗</a>` : "";
+      const line = x => `<li><b>${esc(name(x))}</b>${x.value ? `: ${esc(x.value)}` : ""}. ${esc(x.why || "")}${src(x)}</li>`;
+      return `<section aria-label="Second look" class="${V.cls}" style="padding:8px 10px;border-radius:8px"><div class="wph">Second look · another Claude checked this author</div>
+        <p style="margin:4px 0;font-size:14px">${k.same_person === "No" ? "<b>May be the wrong person.</b> " : k.same_person === "Not sure" ? "<b>Not sure these pages are this author's.</b> " : ""}${esc(k.summary || "")}</p>
+        ${of("Flagged").length ? `<div style="font-size:13.5px"><b>Check:</b><ul style="margin:2px 0 6px 18px">${of("Flagged").map(line).join("")}</ul></div>` : ""}
+        ${of("Filled").length ? `<div style="font-size:13.5px"><b>Filled in:</b><ul style="margin:2px 0 6px 18px">${of("Filled").map(line).join("")}</ul></div>` : ""}
+        ${of("Confirmed").length ? `<div class="muted" style="font-size:13px">Confirmed: ${esc([...new Set(of("Confirmed").map(name))].join(", "))}</div>` : ""}</section>`;
+    }
     function middle(r){
       return `${(det?.sbs || []).length ? `<div class="muted" style="font-size:13px">${det.sbs.map(x => `Sent back ${esc(B.fmtTime(x.sent_at))}${x.sent_by ? " by " + esc(S.team[x.sent_by] || "") : ""}: ${esc(x.what_to_fix)}${x.resolved_at ? ` (Claude re-checked ${esc(B.fmtTime(x.resolved_at))})` : ""}`).join("<br>")}</div>` : ""}
         ${r.note ? `<p style="margin:0;font-size:14px"><b>Claude's note:</b> ${esc(r.note)}</p>` : ""}
         ${E ? `<details><summary class="muted" style="font-size:13.5px;cursor:pointer">Qualify note, Send back</summary>
             <textarea id="tqNote" rows="2" placeholder="Qualify note (optional; for Send back, say what Claude should check again)" style="width:100%;min-height:0;margin-top:6px">${esc(r.vetting_note || "")}</textarea>
             <div class="inline" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-tqa="note">Save the note</button><button type="button" class="btn sm" data-tqa="back">Send back to Claude</button></div></details>` : ""}
+        ${secondLook(r)}
         <section aria-label="What research found"><div class="wph">What research found · each with where it came from</div>
           <table class="wpfacts">${FACTS.map(k => B.R_FIELDS.find(x => x[0] === k)).filter(Boolean).map(d => factRow(r, d)).join("")}
             ${NL[r.id] ? `<tr><td>Newsletter</td><td>${esc(NL[r.id].status)}${NL[r.id].signup_url ? ` · <a href="${B.escU(NL[r.id].signup_url)}" target="_blank" rel="noopener">sign-up page ↗</a>` : ""}${NL[r.id].note ? `<br><small class="muted">${esc(NL[r.id].note)}</small>` : ""}</td><td></td></tr>` : ""}</table>
